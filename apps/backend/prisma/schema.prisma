@@ -31,7 +31,7 @@ model SocketIOAttachment {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   payload   Bytes
 
-  @@map("socket_io_attachment")
+  @@map("socket_io_attachments")
 }
 
 model AltchaUsedChallenge {
@@ -55,60 +55,49 @@ model ProcessedJob {
 // Domain
 // ----------------------------------------------------------------------------
 
-enum AccountType {
+enum UserType {
   EMPLEADO
   DIRECTOR_EXTERNO
   ALUMNO
 
-  @@map("account_type")
+  @@map("user_type")
 }
 
-enum AccountStatus {
-  PENDING_VERIFICATION
-  ACTIVE
-  SUSPENDED
-  DEACTIVATED
-
-  @@map("account_status")
-}
-
-model Person {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  firstName      String  @map("first_name")
-  middleName     String? @map("middle_name")
-  lastName       String  @map("last_name")
-  secondLastName String? @map("second_last_name")
-  preferredName  String? @map("preferred_name")
-
-  birthDate   DateTime? @map("date_of_birth") @db.Date
-  nationality String?   @map("nationality")
+model User {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  name           String
+  lastName       String   @map("last_name")
+  secondLastName String?  @map("second_last_name")
+  type           UserType // One inmutable type per account
 
   curp String? @map("curp")
-  rfc  String? @map("rfc")
 
   avatarUrl String? @map("avatar_url")
 
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6) // Soft delete
 
   account Account?
 
-  @@index([lastName, secondLastName, firstName])
+  emails  UserEmail[]
+  phones  UserPhone[]
+  socials UserSocial[]
+
+  directorExterno DirectorExterno?
+  alumno          Alumno?
+  staff           Empleado?
+
   @@index([curp])
-  @@map("persons")
+  @@map("users")
 }
 
 model Account {
-  id       String        @id @default(uuid(7)) @db.Uuid
-  type     AccountType // One inmutable type per account
-  status   AccountStatus @default(PENDING_VERIFICATION)
-  username String        @unique @db.Citext
-  personId String        @unique @db.Uuid
+  id       String @id @default(uuid(7)) @db.Uuid
+  username String @unique @db.Citext
+  userId   String @unique @map("user_id") @db.Uuid
 
-  person  Person          @relation(fields: [personId], references: [id])
-  emails  AccountEmail[]
-  phones  AccountPhone[]
-  socials AccountSocial[]
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
   credential Credential?
 
@@ -117,109 +106,95 @@ model Account {
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6) // Soft delete
 
-  // Account profile relations
-  // Each profile uses a composite foreign key discriminator
-  directorExterno DirectorExterno?
-  alumno          Alumno?
-  staff           Empleado?
-
-  @@unique([id, type])
-  @@index([type])
   @@map("accounts")
 }
 
-model AccountEmail {
+model UserEmail {
   id         String    @id @default(uuid(7)) @db.Uuid
-  accountId  String    @map("account_id") @db.Uuid
-  email      String    @db.Citext
+  userId     String    @map("user_id") @db.Uuid
+  email      String    @unique @db.Citext
   isPrimary  Boolean   @default(false) @map("is_primary")
   label      String
   verifiedAt DateTime? @map("verified_at") @db.Timestamptz(6)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([accountId])
-  @@map("account_emails")
+  @@index([userId])
+  @@map("user_emails")
 }
 
-model AccountPhone {
+model UserPhone {
   id        String   @id @default(uuid(7)) @db.Uuid
-  accountId String   @map("account_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
   phone     String
   isPrimary Boolean  @default(false) @map("is_primary")
   label     String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([accountId])
-  @@map("account_phones")
+  @@index([userId])
+  @@map("user_phones")
 }
 
-model AccountSocial {
+model UserSocial {
   id        String   @id @default(uuid(7)) @db.Uuid
-  accountId String   @map("account_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
   url       String
   label     String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([accountId])
-  @@map("account_socials")
+  @@index([userId])
+  @@map("user_socials")
 }
 
 model Empleado {
-  accountId      String      @unique @map("account_id") @db.Uuid
-  accountType    AccountType @default(EMPLEADO) @map("account_type")
-  numeroEmpleado String      @unique @map("numero_empleado")
+  userId         String @unique @map("user_id") @db.Uuid
+  numeroEmpleado String @unique @map("numero_empleado")
 
   profesor Profesor?
 
-  account Account @relation(fields: [accountId, accountType], references: [id, type], onDelete: Cascade, onUpdate: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
-  @@unique([accountId, accountType])
   @@map("empleados")
 }
 
 model Profesor {
-  accountId String     @id @map("account_id") @db.Uuid
+  userId    String     @id @map("user_id") @db.Uuid
   academias Academia[]
 
-  staffProfile Empleado @relation(fields: [accountId], references: [accountId], onDelete: Cascade, onUpdate: Restrict)
+  staffProfile Empleado @relation(fields: [userId], references: [userId], onDelete: Cascade, onUpdate: Restrict)
 
   @@map("profesores")
 }
 
 model DirectorExterno {
-  accountId   String      @id @map("account_id") @db.Uuid
-  accountType AccountType @default(DIRECTOR_EXTERNO) @map("account_type")
+  userId String @id @map("user_id") @db.Uuid
 
   cvUrl                String @map("cv_url")
   cedulaProfesionalUrl String @map("cedula_profesional_url")
   cedulaProfesional    String @map("cedula_profesional")
 
-  account Account @relation(fields: [accountId, accountType], references: [id, type], onDelete: Cascade, onUpdate: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
-  @@unique([accountId, accountType])
   @@map("directores_externos")
 }
 
 model Alumno {
-  accountId    String      @id @map("account_id") @db.Uuid
-  accountType  AccountType @default(ALUMNO) @map("account_type")
-  numeroBoleta String      @unique @map("numero_boleta")
+  userId       String @id @map("user_id") @db.Uuid
+  numeroBoleta String @unique @map("numero_boleta")
 
   protocoloId String?    @map("protocolo_id") @db.Uuid
   protocolo   Protocolo? @relation(fields: [protocoloId], references: [id])
 
-  account Account @relation(fields: [accountId, accountType], references: [id, type], onDelete: Cascade, onUpdate: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
-  @@unique([accountId, accountType])
   @@index([protocoloId])
   @@map("alumnos")
 }
@@ -272,7 +247,7 @@ model AuditLog {
   metadata     Json?
   previousHash String?  @map("previous_hash")
   hash         String   @unique
-  createdAt    DateTime @default(now()) @map("created_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([entityType, entityId])
   @@map("audit_log")

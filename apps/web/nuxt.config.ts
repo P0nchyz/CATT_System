@@ -1,13 +1,10 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
-import tailwindcss from "@tailwindcss/vite"
+import tailwindcss from "@tailwindcss/vite";
 
 export default defineNuxtConfig({
-  compatibilityDate: '2026-09-01',
+  compatibilityDate: "2026-09-01",
   devtools: { enabled: true },
-  modules: [
-    "@pinia/nuxt",
-    "@nuxtjs/i18n"
-  ],
+  modules: ["@pinia/nuxt", "@nuxtjs/i18n"],
   css: ["@/assets/css/main.css"],
   vite: { plugins: [tailwindcss()] },
   vue: {
@@ -20,15 +17,15 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     apiInternalBase: "http://localhost:3000",
-    public: { apiBase: "/api" }
+    public: { apiBase: "/api" },
   },
   nitro: {
     devProxy: {
       "/api": {
         target: "http://localhost:3000/api",
         changeOrigin: true,
-        ws: true
-      }
-    }
-  }
-})
+        ws: true,
+      },
+    },
+  },
+});

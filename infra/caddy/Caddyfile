@@ -1,0 +1,13 @@
+# Single public origin: the browser talks to one host, so cookies and CSRF stay same-origin.
+# /api/* (including the socket.io websocket upgrade) -> backend, everything else -> Nuxt.
+:80 {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

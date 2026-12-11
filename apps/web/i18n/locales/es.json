@@ -1,3 +1,15 @@
 {
-  "common": { "save": "Guardar", "cancel": "Cancelar", "loading": "Cargando..." }
+  "app": { "name": "CATT" },
+  "common": { "save": "Guardar", "cancel": "Cancelar", "loading": "Cargando..." },
+  "home": {
+    "title": "Sistema de gestión de Trabajos Terminales",
+    "apiStatus": "Estado del servidor",
+    "apiUp": "Conectado",
+    "apiDown": "Sin conexión"
+  },
+  "error": {
+    "notFound": "La página que buscas no existe.",
+    "generic": "Ocurrió un error inesperado.",
+    "back": "Volver al inicio"
+  }
 }

@@ -1,6 +1,11 @@
 x-backend-env: &backend-env
   DATABASE_URL: postgresql://CATT_System:CATT_System_dev@postgres:5432/CATT_System
   S3_ENDPOINT: http://seaweedfs:8333 # Stays local
+  S3_BUCKET: catt-files
+  S3_ACCESS_KEY_ID: CATT_System
+  S3_SECRET_ACCESS_KEY: CATT_System_dev_secret
+  S3_CREATE_BUCKET: "true" # the app creates the bucket on startup (idempotent)
+  CSRF_SECRET: ${CSRF_SECRET:?set CSRF_SECRET in .env (openssl rand -hex 32)}
 
 services:
   postgres:
@@ -16,24 +21,85 @@ services:
       interval: 5s
       retries: 5
 
+  # Throwaway DB for e2e/integration tests: `pnpm infra:test:up`
+  postgres-test:
+    profiles: ["test"]
+    image: postgres:18
+    environment:
+      - POSTGRES_USER=CATT_System
+      - POSTGRES_PASSWORD=CATT_System_test
+      - POSTGRES_DB=CATT_System_test
+    ports: ["5433:5432"]
+    tmpfs: ["/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U CATT_System"]
+      interval: 2s
+      retries: 15
+
+  seaweedfs-test:
+    profiles: ["test"]
+    image: chrislusf/seaweedfs:4.40
+    command: mini -dir=/data/
+    environment:
+      - AWS_ACCESS_KEY_ID=CATT_System_test
+      - AWS_SECRET_ACCESS_KEY=CATT_System_test_secret
+    ports: ["8334:8333"]
+    tmpfs: ["/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8333"]
+      interval: 2s
+      retries: 30
+
   seaweedfs:
     image: chrislusf/seaweedfs:4.40
     command: mini -dir=/data/
     environment:
+      # Become the S3 admin identity; must match S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY above.
       - AWS_ACCESS_KEY_ID=CATT_System
       - AWS_SECRET_ACCESS_KEY=CATT_System_dev_secret
-      - S3_BUCKET=CATT_System_files
     ports: ["8333:8333"]
     volumes: ["seaweedfs-data:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8333"]
+      interval: 5s
+      retries: 10
+
+  # One-shot: applies pending Prisma migrations, then exits.
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      DATABASE_URL: postgresql://CATT_System:CATT_System_dev@postgres:5432/CATT_System
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
 
   api:
     build:
       context: .
       target: api
     env_file: .env
-    environment: *backend-env
-    depends_on: { postgres: { condition: service_healthy }, seaweedfs: { condition: service_started } }
+    environment:
+      <<: *backend-env
+      TRUST_PROXY_HOPS: "1" # Caddy
+    depends_on:
+      postgres: { condition: service_healthy }
+      seaweedfs: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
     ports: ["3000:3000"]
+    healthcheck:
+      # The runtime image is node:slim (no curl), so probe with node itself.
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
 
   worker:
     build:
@@ -41,7 +107,22 @@ services:
       target: worker
     env_file: .env
     environment: *backend-env
+    healthcheck:
+      # The worker has no port: it touches a heartbeat file while it can reach the queue.
+      test: ["CMD", "node", "dist/healthcheck.js"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     depends_on: { postgres: { condition: service_healthy } }
+
+  proxy:
+    image: caddy:2-alpine
+    volumes: ["./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro"]
+    ports: ["8080:80"]
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_started }
 
   web:
     build:
@@ -50,7 +131,7 @@ services:
     environment: { NUXT_API_INTERNAL_BASE: http://api:3000 }
     ports: ["3001:3000"]
     depends_on:
-      - api
+      api: { condition: service_healthy }
 
 volumes:
   pgdata:

@@ -1,9 +1,33 @@
-import { Module } from '@nestjs/common';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { Module } from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import { envSchema } from "./config/env.schema.js";
+import { AppController } from "./app.controller.js";
+import { AppService } from "./app.service.js";
+import { PrismaModule } from "./prisma/prisma.module.js";
+import { AuditModule } from "./shared/audit/index.js";
+import { HealthModule } from "./shared/health/index.js";
+import { HttpModule } from "./shared/http/index.js";
+import { LoggingModule } from "./shared/logging/index.js";
+import { SecurityModule } from "./shared/security/index.js";
+import { StorageModule } from "./shared/storage/index.js";
+import { QueueModule } from "./shared/event-bus/index.js";
 
 @Module({
-  imports: [],
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validationSchema: envSchema,
+      envFilePath: ["../../.env"],
+    }),
+    LoggingModule,
+    PrismaModule,
+    AuditModule,
+    HttpModule,
+    SecurityModule,
+    StorageModule,
+    HealthModule,
+    QueueModule.register("api"),
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

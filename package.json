@@ -13,11 +13,12 @@
     }
   },
   "scripts": {
+    "dev": "pnpm --parallel --filter @CATT_System/contracts --filter @CATT_System/backend --filter @CATT_System/web run dev",
     "dev:api": "pnpm --filter @CATT_System/backend start:api",
     "dev:worker": "pnpm --filter @CATT_System/backend start:worker",
     "dev:web": "pnpm --filter @CATT_System/web dev",
+    "dev:contracts": "pnpm --filter @CATT_System/contracts dev",
     "nest": "pnpm --filter @CATT_System/backend exec nest",
-    "hc": "pnpm --filter @CATT_System/backend exec node dist/cli/hc.js",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
@@ -25,6 +26,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "infra:up": "docker compose up -d postgres seaweedfs",
+    "infra:test:up": "docker compose --profile test up -d --wait postgres-test seaweedfs-test",
     "infra:down": "docker compose down",
     "infra:reset": "docker compose down -v",
     "db:generate": "pnpm --filter @CATT_System/backend exec prisma generate",

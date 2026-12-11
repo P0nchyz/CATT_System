@@ -2,15 +2,14 @@ packages:
   - "apps/*"
   - "packages/*"
 
-injectWorkspacePackages: true
-
 allowBuilds:
   argon2: true
   esbuild: true
   "@parcel/watcher": true
   "@prisma/engine": true
   prisma: true
-  "nestjs/core": false
-  "@prisma/engines": true
+  "@nestjs/core": false
   "@scarf/scarf": false
+  "@swc/core": false
   unrs-resolver: false
+  "@prisma/engines": false

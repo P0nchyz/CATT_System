@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [master, dev]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Prisma needs a URL to load its config, even for commands that never connect.
+  DATABASE_URL: postgresql://CATT_System:CATT_System_ci@localhost:5432/CATT_System
+
+jobs:
+  check:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Backend and web resolve @CATT_System/contracts from its build output, and the
+      # backend imports the generated Prisma client, so both come before everything else.
+      - run: pnpm --filter @CATT_System/contracts build
+      - run: pnpm db:generate
+
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  e2e:
+    name: Integration tests (Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: CATT_System
+          POSTGRES_PASSWORD: CATT_System_test
+          POSTGRES_DB: CATT_System_test
+        # Matches TEST_DATABASE_URL in apps/backend/vitest.e2e.config.ts
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U CATT_System"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      # Service containers cannot pass a command, so SeaweedFS is started by hand.
+      # Matches the S3_* values in apps/backend/vitest.e2e.config.ts.
+      - name: Start SeaweedFS
+        run: |
+          docker run -d --name seaweedfs -p 8334:8333 \
+            -e AWS_ACCESS_KEY_ID=CATT_System_test \
+            -e AWS_SECRET_ACCESS_KEY=CATT_System_test_secret \
+            chrislusf/seaweedfs:4.40 mini -dir=/data/
+          for i in $(seq 1 30); do nc -z localhost 8334 && exit 0; sleep 2; done
+          docker logs seaweedfs; exit 1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @CATT_System/contracts build
+      - run: pnpm db:generate
+      # The global setup applies migrations (`prisma migrate deploy`) before the tests run.
+      - run: pnpm --filter @CATT_System/backend test:e2e
+
+  docker:
+    name: Docker build (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [api, worker, web, migrate]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,scope=${{ matrix.target }},mode=max

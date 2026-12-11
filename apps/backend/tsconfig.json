@@ -1,6 +1,10 @@
 {
   "extends": "@CATT_System/config/tsconfig/node.json",
-  "compilerOptions": { "outDir": "./dist", "rootDir": "./src" },
-  "include": ["src/**/*"],
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "types": ["node", "vitest/globals"]
+  },
+  "include": ["src/**/*", "test/**/*"],
   "exclude": ["node_modules", "dist", "test", "generated"]
 }
