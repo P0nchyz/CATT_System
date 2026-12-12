@@ -3,9 +3,11 @@ import { APP_GUARD } from "@nestjs/core";
 import { CsrfController } from "./csrf.controller.js";
 import { CsrfGuard } from "./csrf.guard.js";
 import { csrfProvider } from "./csrf.provider.js";
+import { SessionRuntime } from "./session.runtime.js";
 
 @Module({
+  exports: [SessionRuntime, csrfProvider],
   controllers: [CsrfController],
-  providers: [csrfProvider, { provide: APP_GUARD, useClass: CsrfGuard }],
+  providers: [SessionRuntime, csrfProvider, { provide: APP_GUARD, useClass: CsrfGuard }],
 })
 export class SecurityModule {}

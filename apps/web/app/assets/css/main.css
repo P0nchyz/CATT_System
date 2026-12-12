@@ -1,1 +1,49 @@
 @import "tailwindcss";
+
+/* Intentionally bare: structure only. Replace with design tokens later. */
+@layer base {
+  body {
+    @apply bg-white text-slate-900;
+  }
+  h1 {
+    @apply mb-4 text-2xl font-bold;
+  }
+  h2 {
+    @apply mt-6 mb-2 text-lg font-semibold;
+  }
+  main section,
+  form {
+    @apply space-y-3;
+  }
+  label {
+    @apply block text-sm;
+  }
+  input:not([type="checkbox"]),
+  select,
+  textarea {
+    @apply block w-full max-w-sm border border-slate-400 px-2 py-1;
+  }
+  button,
+  a.button {
+    @apply inline-block cursor-pointer border border-slate-500 px-3 py-1 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  a:not(.button) {
+    @apply underline;
+  }
+  [role="alert"] {
+    @apply text-sm text-red-700;
+  }
+  small {
+    @apply block text-slate-600;
+  }
+  table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+  th,
+  td {
+    @apply border border-slate-300 px-2 py-1;
+  }
+  nav ul {
+    @apply flex flex-wrap gap-4;
+  }
+}

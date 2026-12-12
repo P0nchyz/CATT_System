@@ -1,7 +1,43 @@
+<script setup lang="ts">
+const { user, logout } = useAuth();
+const usable = computed(() => user.value && !restrictedPath(user.value));
+const isStaff = computed(() => user.value?.type === "personal_catt");
+</script>
+
 <template>
-  <div class="min-h-screen bg-slate-50 text-slate-900">
-    <header class="border-b border-slate-200 bg-white">
-      <div class="mx-auto max-w-5xl px-4 py-3 font-semibold">{{ $t("app.name") }}</div>
+  <div>
+    <header class="border-b border-slate-300">
+      <nav class="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-4 py-3">
+        <NuxtLink to="/" class="font-semibold">{{ $t("app.name") }}</NuxtLink>
+        <ul v-if="usable" class="flex-1">
+          <template v-if="isStaff">
+            <li>
+              <NuxtLink to="/admin/registrations">{{ $t("nav.registrations") }}</NuxtLink>
+            </li>
+            <li>
+              <NuxtLink to="/admin/profesores">{{ $t("nav.profesores") }}</NuxtLink>
+            </li>
+          </template>
+          <li>
+            <NuxtLink to="/account/sessions">{{ $t("nav.sessions") }}</NuxtLink>
+          </li>
+          <li v-if="user?.type !== 'alumno'">
+            <NuxtLink to="/account/username">{{ $t("nav.username") }}</NuxtLink>
+          </li>
+          <li>
+            <NuxtLink to="/account/password">{{ $t("nav.password") }}</NuxtLink>
+          </li>
+        </ul>
+        <span v-else class="flex-1" />
+        <template v-if="user">
+          <span>{{ user.username }}</span>
+          <button type="button" @click="logout()">{{ $t("nav.logout") }}</button>
+        </template>
+        <template v-else>
+          <NuxtLink to="/login">{{ $t("nav.login") }}</NuxtLink>
+          <NuxtLink to="/register">{{ $t("nav.register") }}</NuxtLink>
+        </template>
+      </nav>
     </header>
     <main class="mx-auto max-w-5xl px-4 py-8">
       <slot />

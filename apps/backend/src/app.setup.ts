@@ -8,6 +8,7 @@ import type { EnvConfig } from "./config/env.schema.js";
 import { DOCS_PATH, setupSwagger } from "./shared/docs/index.js";
 import { requestId } from "./shared/http/index.js";
 import { Logger } from "./shared/logging/index.js";
+import { SessionRuntime } from "./shared/security/index.js";
 
 const strictHeaders = helmet();
 // Swagger UI loads inline scripts and styles, which the default CSP blocks.
@@ -27,6 +28,7 @@ export function configureApp(app: INestApplication) {
     headers(req, res, next);
   });
   app.use(cookieParser());
+  app.use(app.get(SessionRuntime).middleware);
 
   const swagger = config.get("SWAGGER_ENABLED") ?? config.get("NODE_ENV") !== "production";
   if (swagger) setupSwagger(app);

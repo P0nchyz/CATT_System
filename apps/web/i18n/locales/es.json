@@ -1,11 +1,136 @@
 {
   "app": { "name": "CATT" },
-  "common": { "save": "Guardar", "cancel": "Cancelar", "loading": "Cargando..." },
+  "common": {
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "confirm": "Confirmar",
+    "loading": "Cargando...",
+    "yes": "Sí",
+    "no": "No"
+  },
+  "nav": {
+    "login": "Iniciar sesión",
+    "logout": "Cerrar sesión",
+    "register": "Registrarse",
+    "registrations": "Solicitudes",
+    "profesores": "Profesores",
+    "sessions": "Sesiones",
+    "username": "Usuario",
+    "password": "Contraseña"
+  },
   "home": {
     "title": "Sistema de gestión de Trabajos Terminales",
-    "apiStatus": "Estado del servidor",
-    "apiUp": "Conectado",
-    "apiDown": "Sin conexión"
+    "welcome": "Bienvenido, {name}.",
+    "placeholder": "Aún no hay módulos disponibles."
+  },
+  "person": {
+    "name": "Nombre(s)",
+    "lastName": "Apellido paterno",
+    "secondLastName": "Apellido materno (opcional)",
+    "email": "Correo electrónico",
+    "phone": "Teléfono"
+  },
+  "password": {
+    "hint": "Entre 10 y 128 caracteres; no debe contener tu usuario ni tu nombre.",
+    "title": "Cambiar contraseña",
+    "mustChange": "Debes cambiar tu contraseña antes de continuar.",
+    "current": "Contraseña actual",
+    "new": "Nueva contraseña",
+    "done": "Contraseña actualizada. Se cerraron tus demás sesiones."
+  },
+  "login": {
+    "title": "Iniciar sesión",
+    "username": "Usuario",
+    "usernameHint": "Alumnos: tu número de boleta.",
+    "password": "Contraseña",
+    "remember": "Mantener la sesión iniciada",
+    "submit": "Entrar",
+    "toRegister": "¿Eres alumno y no tienes cuenta? Regístrate"
+  },
+  "register": {
+    "title": "Registro de alumno",
+    "boleta": "Número de boleta",
+    "boletaHint": "10 dígitos. Será tu usuario.",
+    "password": "Contraseña",
+    "submit": "Enviar solicitud",
+    "done": "Solicitud enviada. Podrás entrar con tu boleta cuando el personal del CATT la apruebe.",
+    "toLogin": "Ir a iniciar sesión"
+  },
+  "status": {
+    "title": "Estado de tu solicitud",
+    "pending": "Tu solicitud está en revisión.",
+    "denied": "Tu solicitud fue rechazada.",
+    "reason": "Motivo",
+    "reapply": "Volver a solicitar",
+    "reapplyHint": "Corrige los datos que necesites; deja vacío lo que no cambie.",
+    "submit": "Enviar de nuevo"
+  },
+  "invitation": {
+    "title": "Invitación",
+    "invalid": "Este enlace no es válido o ya expiró. Pide uno nuevo al personal del CATT.",
+    "welcome": "Hola, {name}. Elige tu usuario y contraseña para activar tu cuenta.",
+    "reset": "Hola, {name}. Elige una nueva contraseña.",
+    "resetFor": "Cuenta: {username}",
+    "username": "Usuario",
+    "usernameHint": "3 a 32 caracteres: minúsculas, dígitos, punto, guion y guion bajo; empieza con letra.",
+    "password": "Contraseña",
+    "submit": "Continuar",
+    "done": "Listo. Ya puedes iniciar sesión."
+  },
+  "username": {
+    "title": "Cambiar usuario",
+    "current": "Usuario actual: {username}",
+    "new": "Nuevo usuario",
+    "done": "Usuario actualizado. Se cerraron tus demás sesiones."
+  },
+  "sessions": {
+    "title": "Sesiones activas",
+    "device": "Dispositivo",
+    "ip": "IP",
+    "started": "Inicio",
+    "remember": "Recordada",
+    "current": "Esta sesión",
+    "revoke": "Cerrar"
+  },
+  "registrations": {
+    "title": "Solicitudes de alumnos",
+    "filter": "Mostrar",
+    "pending": "Pendientes",
+    "denied": "Rechazadas",
+    "empty": "No hay solicitudes.",
+    "applicant": "Solicitante",
+    "submitted": "Enviada",
+    "approve": "Aprobar",
+    "deny": "Rechazar",
+    "reason": "Motivo (opcional)",
+    "release": "Liberar boleta"
+  },
+  "profesores": {
+    "title": "Profesores",
+    "create": "Nuevo profesor",
+    "createSubmit": "Crear e invitar",
+    "link": "Enlace para {who}",
+    "linkWarning": "Se muestra solo una vez. Compártelo por tu propio medio; no se envía por correo.",
+    "expires": "Vence el {date}",
+    "list": "Lista",
+    "name": "Nombre",
+    "status": "Estado",
+    "statuses": { "invited": "Invitado", "active": "Activo", "disabled": "Deshabilitado" },
+    "newInvite": "Nueva invitación",
+    "reset": "Restablecer contraseña",
+    "revoke": "Revocar enlaces"
+  },
+  "errors": {
+    "invalid_credentials": "Usuario o contraseña incorrectos.",
+    "captcha_required": "Completa la verificación.",
+    "account_locked": "Cuenta bloqueada temporalmente. Intenta de nuevo en {seconds} s.",
+    "account_disabled": "Tu cuenta está deshabilitada.",
+    "rate_limited": "Demasiados intentos. Intenta de nuevo en {seconds} s.",
+    "forbidden": "No tienes permiso para esto.",
+    "not_found": "No encontrado.",
+    "conflict": "Ya existe un registro con esos datos.",
+    "validation_failed": "Revisa los campos marcados.",
+    "unavailable": "Sin conexión con el servidor."
   },
   "error": {
     "notFound": "La página que buscas no existe.",

@@ -14,8 +14,8 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @CATT_System/contracts --filter @CATT_System/backend --filter @CATT_System/web run dev",
-    "dev:api": "pnpm --filter @CATT_System/backend start:api",
-    "dev:worker": "pnpm --filter @CATT_System/backend start:worker",
+    "dev:api": "pnpm --filter @CATT_System/backend dev",
+    "dev:worker": "pnpm --filter @CATT_System/backend dev:worker",
     "dev:web": "pnpm --filter @CATT_System/web dev",
     "dev:contracts": "pnpm --filter @CATT_System/contracts dev",
     "nest": "pnpm --filter @CATT_System/backend exec nest",

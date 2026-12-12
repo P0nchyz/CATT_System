@@ -2,7 +2,10 @@ import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nest
 import { ConfigService } from "@nestjs/config";
 import { PgBoss, type Job, type SendOptions, type WorkOptions } from "pg-boss";
 import type { EnvConfig } from "../../config/env.schema.js";
-import { QUEUES, type QueueName, type QueuePayload } from "./queues.js";
+import { QUEUES, type QueueDef, type QueueName, type QueuePayload } from "./queues.js";
+
+// Widened so the code also compiles while the registry is empty.
+const REGISTRY: Record<string, QueueDef> = QUEUES;
 
 export const BOSS_ROLE = Symbol("BOSS_ROLE");
 export type BossRole = "api" | "worker";
@@ -32,7 +35,7 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
   async onModuleInit() {
     await this.boss.start();
     // Object order matters: dead-letter queues are declared first.
-    for (const q of Object.values(QUEUES)) {
+    for (const q of Object.values(REGISTRY)) {
       await this.boss.createQueue(q.name, q.options);
     }
   }
@@ -42,7 +45,7 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
   }
 
   send<K extends QueueName>(name: K, data: QueuePayload<K>, opts?: SendOptions) {
-    return this.boss.send(name, QUEUES[name].schema.parse(data) as object, opts);
+    return this.boss.send(name, REGISTRY[name].schema.parse(data) as object, opts);
   }
 
   /**
@@ -55,7 +58,7 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
     handler: (jobs: Job<QueuePayload<K>>[]) => Promise<void>,
     opts: WorkOptions = {},
   ) {
-    const def = QUEUES[name];
+    const def = REGISTRY[name];
     return this.boss.work<QueuePayload<K>>(name, opts, async (jobs) => {
       const valid: Job<QueuePayload<K>>[] = [];
       for (const job of jobs) {
@@ -69,7 +72,7 @@ export class BossService implements OnModuleInit, OnModuleDestroy {
 
   private async rejectInvalid(name: QueueName, job: { id: string; data: unknown }, reason: string) {
     this.logger.error(`Invalid payload for job ${job.id} on "${name}": ${reason}`);
-    const options: { deadLetter?: string } = QUEUES[name].options ?? {};
+    const options: { deadLetter?: string } = REGISTRY[name].options ?? {};
     if (options.deadLetter) {
       await this.boss.send(options.deadLetter, {
         jobId: job.id,

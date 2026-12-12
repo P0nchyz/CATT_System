@@ -22,6 +22,10 @@ const TITLE_BY_CODE: Record<ApiErrorCode, string> = {
   unauthorized: "Authentication required",
   forbidden: "Forbidden",
   csrf_invalid: "Invalid CSRF token",
+  invalid_credentials: "Invalid username or password",
+  captcha_required: "Captcha required",
+  account_locked: "Too many attempts, try again later",
+  account_disabled: "Account disabled",
   not_found: "Not found",
   conflict: "Conflict",
   rate_limited: "Too many requests",
@@ -52,6 +56,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     if (res.headersSent) return;
+    if (error.retryAfterSeconds) res.setHeader("retry-after", String(error.retryAfterSeconds));
     res.status(error.status).type("application/problem+json").json(error);
   }
 
@@ -62,6 +67,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         code: exception.code,
         title: exception.title,
         ...(exception.detail && { detail: exception.detail }),
+        ...(exception.retryAfterSeconds && { retryAfterSeconds: exception.retryAfterSeconds }),
       };
     }
 

@@ -3,6 +3,9 @@ import { ConfigModule } from "@nestjs/config";
 import { envSchema } from "./config/env.schema.js";
 import { AppController } from "./app.controller.js";
 import { AppService } from "./app.service.js";
+import { AdminModule } from "./domain/admin/index.js";
+import { AuthModule } from "./domain/auth/index.js";
+import { RegistrationModule } from "./domain/registration/index.js";
 import { PrismaModule } from "./prisma/prisma.module.js";
 import { AuditModule } from "./shared/audit/index.js";
 import { HealthModule } from "./shared/health/index.js";
@@ -24,6 +27,9 @@ import { QueueModule } from "./shared/event-bus/index.js";
     AuditModule,
     HttpModule,
     SecurityModule,
+    AuthModule,
+    RegistrationModule,
+    AdminModule,
     StorageModule,
     HealthModule,
     QueueModule.register("api"),

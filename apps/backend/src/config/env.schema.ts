@@ -38,6 +38,17 @@ export const envSchema = z
     S3_CREATE_BUCKET: boolString.optional(),
     /** HMAC key for CSRF tokens. Required in production; generate with `openssl rand -hex 32`. */
     CSRF_SECRET: z.string().min(32).optional(),
+    /**
+     * Secure cookies with the `__Host-` prefix (HTTPS only). Defaults to on in production; turn off
+     * only to run the production build over plain HTTP locally (docker compose).
+     */
+    COOKIE_SECURE: boolString.optional(),
+    /** Signs the session cookie. Required in production; generate with `openssl rand -hex 32`. */
+    SESSION_SECRET: z.string().min(32).optional(),
+    /** Signs altcha challenges. Required in production; generate with `openssl rand -hex 32`. */
+    ALTCHA_SECRET: z.string().min(32).optional(),
+    /** Captcha difficulty (PBKDF2 iterations the visitor's browser grinds through, ~1s at 50000). */
+    ALTCHA_COST: z.coerce.number().int().min(100).default(1_000),
   })
   .superRefine((env, ctx) => {
     if (!env.S3_ACCESS_KEY_ID !== !env.S3_SECRET_ACCESS_KEY) {
@@ -47,8 +58,11 @@ export const envSchema = z
         message: "S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together",
       });
     }
-    if (env.NODE_ENV === "production" && !env.CSRF_SECRET) {
-      ctx.addIssue({ code: "custom", path: ["CSRF_SECRET"], message: "required in production" });
+    if (env.NODE_ENV === "production") {
+      for (const key of ["CSRF_SECRET", "SESSION_SECRET", "ALTCHA_SECRET"] as const) {
+        if (!env[key])
+          ctx.addIssue({ code: "custom", path: [key], message: "required in production" });
+      }
     }
   });
 

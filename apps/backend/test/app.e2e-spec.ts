@@ -7,8 +7,10 @@ import { z } from "zod";
 import { apiErrorSchema, CSRF_HEADER, csrfTokenResponseSchema } from "@CATT_System/contracts";
 import { AppModule } from "../src/app.module.js";
 import { configureApp } from "../src/app.setup.js";
+import { Public } from "../src/shared/security/index.js";
 
 /** Test-only routes: the app has no state-changing endpoint to exercise CSRF with yet. */
+@Public()
 @Controller("test-echo")
 class EchoController {
   @Post()

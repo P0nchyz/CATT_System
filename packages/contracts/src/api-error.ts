@@ -7,6 +7,10 @@ export const API_ERROR_CODES = [
   "unauthorized",
   "forbidden",
   "csrf_invalid",
+  "invalid_credentials",
+  "captcha_required",
+  "account_locked",
+  "account_disabled",
   "not_found",
   "conflict",
   "rate_limited",
@@ -33,6 +37,8 @@ export const apiErrorSchema = z.object({
   title: z.string(),
   detail: z.string().optional(),
   requestId: z.string().optional(),
+  /** Present on 429 / account_locked: seconds until the client may try again. */
+  retryAfterSeconds: z.number().int().positive().optional(),
   errors: z.array(apiFieldErrorSchema).optional(),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;

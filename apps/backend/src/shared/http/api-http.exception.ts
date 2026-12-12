@@ -8,6 +8,7 @@ export class ApiHttpException extends HttpException {
     readonly code: ApiErrorCode,
     readonly title: string,
     readonly detail?: string,
+    readonly retryAfterSeconds?: number,
   ) {
     super({ code, title, detail }, status);
   }

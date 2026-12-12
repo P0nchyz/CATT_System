@@ -3,10 +3,12 @@ import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { HealthCheck, HealthCheckService, HealthIndicatorService } from "@nestjs/terminus";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { BossService } from "../event-bus/index.js";
+import { Public } from "../security/index.js";
 import { StorageService } from "../storage/index.js";
 
 const PROBE_TIMEOUT_MS = 3000;
 
+@Public()
 @ApiTags("health")
 @Controller("health")
 export class HealthController {

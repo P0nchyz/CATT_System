@@ -17,7 +17,7 @@ RUN pnpm --filter @CATT_System/contracts build \
   && pnpm --filter @CATT_System/backend exec prisma generate \
   && pnpm --filter @CATT_System/backend build \
   && pnpm --filter @CATT_System/backend --prod deploy /pruned
-RUN test -f /pruned/dist/main.js && test -f /pruned/dist/worker.js \
+RUN test -f /pruned/dist/main.js && test -f /pruned/dist/worker.js && test -f /pruned/dist/cli.js \
   && test -d /pruned/dist/generated/prisma \
   && cd /pruned && node -e "require('argon2')"
 

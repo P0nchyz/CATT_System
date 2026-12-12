@@ -29,7 +29,7 @@ export function useApi(): ApiFetch {
     headers: cookie ? { cookie } : undefined,
     onResponse({ response }) {
       if (!event) return;
-      for (const c of response.headers.getSetCookie()) appendResponseHeader(event, "set-cookie", c);
+      for (const c of response.headers.getSetCookie()) event.node.res.appendHeader("set-cookie", c);
     },
   });
 

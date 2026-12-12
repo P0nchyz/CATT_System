@@ -55,12 +55,40 @@ model ProcessedJob {
 // Domain
 // ----------------------------------------------------------------------------
 
+/// Doubles as the account role. Immutable once created.
+/// Profile row per type: ALUMNO -> Alumno, PROFESOR -> Profesor,
+/// DIRECTOR_EXTERNO -> DirectorExterno, PERSONAL_CATT -> none.
+/// Enforced in the identity service, not in the database.
 enum UserType {
-  EMPLEADO
-  DIRECTOR_EXTERNO
   ALUMNO
+  PROFESOR
+  PERSONAL_CATT
+  DIRECTOR_EXTERNO
 
   @@map("user_type")
+}
+
+enum AccountStatus {
+  PENDING_REVIEW
+  ACTIVE
+  DENIED
+  DISABLED
+
+  @@map("account_status")
+}
+
+enum InvitationPurpose {
+  INVITE
+  PASSWORD_RESET
+
+  @@map("invitation_purpose")
+}
+
+enum ThrottleSubject {
+  USERNAME
+  IP
+
+  @@map("throttle_subject")
 }
 
 model User {
@@ -78,7 +106,9 @@ model User {
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6) // Soft delete
 
-  account Account?
+  account     Account?
+  invitations Invitation[]
+  reviewed    Account[]    @relation("AccountReviewer")
 
   emails  UserEmail[]
   phones  UserPhone[]
@@ -86,19 +116,28 @@ model User {
 
   directorExterno DirectorExterno?
   alumno          Alumno?
-  staff           Empleado?
+  profesor        Profesor?
 
   @@index([curp])
   @@map("users")
 }
 
+/// Created at registration (ALUMNO, PENDING_REVIEW), at invitation acceptance (PROFESOR, ACTIVE)
+/// or by the CLI (PERSONAL_CATT, ACTIVE). Alumno usernames equal numeroBoleta and never change.
+/// Allowed status moves (identity service): PENDING_REVIEW -> ACTIVE | DENIED,
+/// DENIED -> PENDING_REVIEW, ACTIVE <-> DISABLED.
 model Account {
-  id       String @id @default(uuid(7)) @db.Uuid
-  username String @unique @db.Citext
-  userId   String @unique @map("user_id") @db.Uuid
+  id       String        @id @default(uuid(7)) @db.Uuid
+  username String        @unique @db.Citext
+  userId   String        @unique @map("user_id") @db.Uuid
+  status   AccountStatus
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  reviewedById String?   @map("reviewed_by_id") @db.Uuid
+  reviewedAt   DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  denialReason String?   @map("denial_reason")
 
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  reviewer   User?       @relation("AccountReviewer", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: Restrict)
   credential Credential?
 
   // Account audit information
@@ -106,18 +145,18 @@ model Account {
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6) // Soft delete
 
+  @@index([status])
   @@map("accounts")
 }
 
 model UserEmail {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
-  email      String    @unique @db.Citext
-  isPrimary  Boolean   @default(false) @map("is_primary")
-  label      String
-  verifiedAt DateTime? @map("verified_at") @db.Timestamptz(6)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  email     String   @unique @db.Citext
+  isPrimary Boolean  @default(false) @map("is_primary")
+  label     String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -154,22 +193,11 @@ model UserSocial {
   @@map("user_socials")
 }
 
-model Empleado {
-  userId         String @unique @map("user_id") @db.Uuid
-  numeroEmpleado String @unique @map("numero_empleado")
-
-  profesor Profesor?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
-
-  @@map("empleados")
-}
-
 model Profesor {
   userId    String     @id @map("user_id") @db.Uuid
   academias Academia[]
 
-  staffProfile Empleado @relation(fields: [userId], references: [userId], onDelete: Cascade, onUpdate: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
   @@map("profesores")
 }
@@ -225,17 +253,50 @@ model Protocolo {
 }
 
 model Credential {
-  accountId           String    @id @map("account_id") @db.Uuid
-  passwordHash        String    @map("password_hash") // Argon2id hash
-  passwordChangedAt   DateTime  @default(now()) @map("password_changed_at") @db.Timestamptz(6)
-  mustChangePassword  Boolean   @default(false) @map("must_change_password")
-  failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
-  lockedUntil         DateTime? @map("locked_until") @db.Timestamptz(6)
-  lastUsedAt          DateTime? @map("last_used_at") @db.Timestamptz(6)
+  accountId          String    @id @map("account_id") @db.Uuid
+  passwordHash       String    @map("password_hash") // Argon2id hash
+  passwordChangedAt  DateTime  @default(now()) @map("password_changed_at") @db.Timestamptz(6)
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  lastUsedAt         DateTime? @map("last_used_at") @db.Timestamptz(6)
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@map("credentials")
+}
+
+/// One-time link to set a username and password (INVITE, for a User with no Account yet)
+/// or a new password (PASSWORD_RESET, for an existing Account). Only the SHA-256 of the
+/// token is stored. At most one open link per user and purpose (service-enforced).
+model Invitation {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  userId      String            @map("user_id") @db.Uuid
+  purpose     InvitationPurpose
+  tokenHash   String            @unique @map("token_hash")
+  createdById String?           @map("created_by_id") @db.Uuid
+  expiresAt   DateTime          @map("expires_at") @db.Timestamptz(6)
+  usedAt      DateTime?         @map("used_at") @db.Timestamptz(6)
+  revokedAt   DateTime?         @map("revoked_at") @db.Timestamptz(6)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("invitations")
+}
+
+/// Failed-login counters keyed by the submitted username (existing or not, so responses
+/// reveal nothing) and by client IP. The IP counter only makes altcha required sooner.
+model LoginThrottle {
+  subjectType   ThrottleSubject @map("subject_type")
+  subject       String // lower-cased username, or IP
+  failures      Int             @default(0)
+  lastFailureAt DateTime?       @map("last_failure_at") @db.Timestamptz(6)
+  lockedUntil   DateTime?       @map("locked_until") @db.Timestamptz(6)
+
+  @@id([subjectType, subject])
+  @@index([lastFailureAt])
+  @@map("login_throttle")
 }
 
 model AuditLog {

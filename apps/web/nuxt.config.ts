@@ -4,6 +4,8 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineNuxtConfig({
   compatibilityDate: "2026-09-01",
   devtools: { enabled: true },
+  // The API owns 3000 (see PORT in the backend env schema); keep the web dev server off it.
+  devServer: { port: 3001 },
   modules: ["@pinia/nuxt", "@nuxtjs/i18n"],
   css: ["@/assets/css/main.css"],
   vite: { plugins: [tailwindcss()] },
