@@ -2,6 +2,8 @@ import { NestFactory } from "@nestjs/core";
 import { AcademiaService } from "./domain/academia/index.js";
 import { CalendarService } from "./domain/calendar/index.js";
 import { IdentityService, InvitationService } from "./domain/identity/index.js";
+import { MessagingService } from "./domain/messaging/index.js";
+import { PropuestaService } from "./domain/propuesta/index.js";
 import { ProtocoloService } from "./domain/protocolo/index.js";
 import { runSeed } from "./seed.run.js";
 import { SeedModule } from "./seed.module.js";
@@ -26,6 +28,8 @@ async function main() {
       academias: app.get(AcademiaService),
       calendar: app.get(CalendarService),
       protocolos: app.get(ProtocoloService),
+      propuestas: app.get(PropuestaService),
+      messaging: app.get(MessagingService),
       out: (line) => console.log(line),
     });
     return 0;

@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Prisma } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { IdentityService, InvitationService, type IssuedInvitation } from "../identity/index.js";
+import { PropuestaService } from "../propuesta/index.js";
 import { lockProtocolo, ProtocoloService } from "./protocolo.service.js";
 import { ProtocoloError } from "./protocolo.errors.js";
 
@@ -21,6 +22,7 @@ export class ProtocoloReviewService {
     private readonly protocolos: ProtocoloService,
     private readonly identity: IdentityService,
     private readonly invitations: InvitationService,
+    private readonly propuestas: PropuestaService,
   ) {}
 
   /** Approves the request in `position`. The returned link is shown once. */
@@ -68,9 +70,10 @@ export class ProtocoloReviewService {
   }
 
   async approveFormat(actorId: string, id: string, publicId: string) {
+    let closed: string[] = [];
     await this.prisma
       .$transaction(async (tx) => {
-        await this.lockInCheck(tx, id);
+        const check = await this.lockInCheck(tx, id);
         if ((await tx.solicitudDirectorExterno.count({ where: { protocoloId: id } })) > 0) {
           throw fail("requests_pending", "Aprueba primero a los directores externos solicitados");
         }
@@ -90,6 +93,10 @@ export class ProtocoloReviewService {
           "ACADEMY_APPROVED",
         );
         await this.protocolos.record(tx, actorId, "protocolo.format_approved", id, { publicId });
+        // With its public id the proposal this draft implements is closed.
+        if (check.propuestaId) {
+          closed = await this.propuestas.closeImplemented(tx, check.propuestaId, actorId);
+        }
       })
       .catch((error: unknown) => {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -97,6 +104,7 @@ export class ProtocoloReviewService {
         }
         throw error;
       });
+    await this.propuestas.announceClosed(closed);
   }
 
   /** Back to the draft: members and directores stay, and the request data is editable again. */
@@ -125,6 +133,7 @@ export class ProtocoloReviewService {
     if (p.state !== "FORMAT_CHECK") {
       throw fail("not_format_check", "El protocolo no está en revisión de formato");
     }
+    return p;
   }
 }
 

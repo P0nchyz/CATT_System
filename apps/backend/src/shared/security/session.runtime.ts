@@ -28,6 +28,7 @@ export const sessionCookieOptions = (secure: boolean) =>
 @Injectable()
 export class SessionRuntime implements OnModuleDestroy {
   readonly middleware: RequestHandler;
+  readonly store: session.Store;
   readonly secure: boolean;
   private readonly pool: pg.Pool;
 
@@ -35,15 +36,16 @@ export class SessionRuntime implements OnModuleDestroy {
     this.secure = config.get("COOKIE_SECURE") ?? config.get("NODE_ENV") === "production";
     this.pool = new pg.Pool({ connectionString: config.get("DATABASE_URL"), max: 3 });
     const PgStore = connectPgSimple(session);
+    this.store = new PgStore({
+      pool: this.pool,
+      tableName: "session",
+      createTableIfMissing: false,
+      pruneSessionInterval: 15 * 60,
+    });
     this.middleware = session({
       name: sessionCookieName(this.secure),
       secret: config.get("SESSION_SECRET") ?? DEV_SECRET,
-      store: new PgStore({
-        pool: this.pool,
-        tableName: "session",
-        createTableIfMissing: false,
-        pruneSessionInterval: 15 * 60,
-      }),
+      store: this.store,
       resave: false,
       // No session (and no cookie) for anonymous visitors: one is created at login.
       saveUninitialized: false,

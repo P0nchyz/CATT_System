@@ -126,7 +126,7 @@ model User {
 
   curp String? @map("curp")
 
-  avatarUrl String? @map("avatar_url")
+  avatarId String? @unique @map("avatar_id") @db.Uuid
 
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -142,6 +142,9 @@ model User {
   socials UserSocial[]
 
   directorExterno DirectorExterno?
+  avatar          Archivo?                  @relation("UserAvatar", fields: [avatarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  conversations   ConversationParticipant[]
+  messages        Message[]
   alumno          Alumno?
   profesor        Profesor?
 
@@ -181,6 +184,8 @@ model UserEmail {
   userId    String   @map("user_id") @db.Uuid
   email     String   @unique @db.Citext
   isPrimary Boolean  @default(false) @map("is_primary")
+  /// Shown to people who may see the profile (the owner decides).
+  isPublic  Boolean  @default(false) @map("is_public")
   label     String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -196,6 +201,7 @@ model UserPhone {
   userId    String   @map("user_id") @db.Uuid
   phone     String
   isPrimary Boolean  @default(false) @map("is_primary")
+  isPublic  Boolean  @default(false) @map("is_public")
   label     String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -211,6 +217,7 @@ model UserSocial {
   userId    String   @map("user_id") @db.Uuid
   url       String
   label     String
+  isPublic  Boolean  @default(false) @map("is_public")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -228,6 +235,7 @@ model Profesor {
   directorDe   ProtocoloDirector[]
   sinodalDe    SinodalSlot[]
   ofrecido     SinodalVoluntario[]
+  propuestas   PropuestaProfesor[]
   evaluaciones SinodalEvaluacion[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
@@ -280,6 +288,7 @@ model Alumno {
   numeroBoleta String @unique @map("numero_boleta")
 
   protocolos   ProtocoloMiembro[]
+  consultas    Consulta[]
   invitaciones ProtocoloInvitacion[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
@@ -369,18 +378,23 @@ model Archivo {
   filename     String
   size         Int
   sha256       String
+  /// Detected from the bytes: application/pdf, image/png, image/jpeg or image/webp.
+  contentType  String   @default("application/pdf") @map("content_type")
   uploadedById String   @map("uploaded_by_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  uploadedBy      User                      @relation(fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  formatoDe       Protocolo?
-  externoCv       DirectorExterno?          @relation("ExternoCv")
-  externoCedula   DirectorExterno?          @relation("ExternoCedula")
-  solicitudCv     SolicitudDirectorExterno? @relation("SolicitudCv")
-  solicitudCedula SolicitudDirectorExterno? @relation("SolicitudCedula")
-  formatoAnterior ProtocoloFormatoAnterior?
-  evaluacion      SinodalEvaluacion?
-  dictamen        ProtocoloDictamen?
+  uploadedBy       User                      @relation(fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  formatoDe        Protocolo?
+  externoCv        DirectorExterno?          @relation("ExternoCv")
+  externoCedula    DirectorExterno?          @relation("ExternoCedula")
+  solicitudCv      SolicitudDirectorExterno? @relation("SolicitudCv")
+  solicitudCedula  SolicitudDirectorExterno? @relation("SolicitudCedula")
+  formatoAnterior  ProtocoloFormatoAnterior?
+  avatarDe         User?                     @relation("UserAvatar")
+  propuestaArchivo PropuestaArchivo?
+  mensajeAdjunto   MessageAttachment?
+  evaluacion       SinodalEvaluacion?
+  dictamen         ProtocoloDictamen?
 
   @@index([uploadedById])
   @@map("archivos")
@@ -398,6 +412,8 @@ model Protocolo {
   publicId            String?        @unique @map("public_id")
   periodoId           String?        @map("periodo_id") @db.Uuid
   formatoId           String?        @unique @map("formato_id") @db.Uuid
+  /// The profesor proposal this draft implements (while it does; cleared when the draft is deleted or the proposal archived).
+  propuestaId         String?        @unique @map("propuesta_id") @db.Uuid
   /// Who created the draft. Only recorded: every member has the same rights.
   authorId            String         @map("author_id") @db.Uuid
   submittedAt         DateTime?      @map("submitted_at") @db.Timestamptz(6)
@@ -417,6 +433,8 @@ model Protocolo {
   slots              SinodalSlot[]
   formatosAnteriores ProtocoloFormatoAnterior[]
   dictamenes         ProtocoloDictamen[]
+
+  propuesta PropuestaProfesor? @relation(fields: [propuestaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([state])
   @@index([periodoId])
@@ -668,4 +686,149 @@ model ProtocoloFormatoAnterior {
 
   @@id([protocoloId, round, archivoId])
   @@map("protocolo_formatos_anteriores")
+}
+
+enum PropuestaState {
+  OPEN
+  IN_DEVELOPMENT
+  CLOSED
+  ARCHIVED
+
+  @@map("propuesta_state")
+}
+
+enum ConsultaState {
+  PENDING
+  ACCEPTED
+  DENIED
+  WITHDRAWN
+  SELECTED
+  CLOSED
+
+  @@map("consulta_state")
+}
+
+/// A profesor's proposal for students to implement. Only the title is required.
+model PropuestaProfesor {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  profesorId  String         @map("profesor_id") @db.Uuid
+  title       String
+  description String         @default("")
+  state       PropuestaState @default(OPEN)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profesor  Profesor           @relation(fields: [profesorId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+  archivos  PropuestaArchivo[]
+  consultas Consulta[]
+  protocolo Protocolo?
+
+  @@index([profesorId])
+  @@index([state])
+  @@map("propuestas_profesor")
+}
+
+/// Reference material of a proposal (PDFs).
+model PropuestaArchivo {
+  propuestaId String   @map("propuesta_id") @db.Uuid
+  archivoId   String   @unique @map("archivo_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  propuesta PropuestaProfesor @relation(fields: [propuestaId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  archivo   Archivo           @relation(fields: [archivoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([propuestaId, archivoId])
+  @@map("propuesta_archivos")
+}
+
+/// A student's inquiry about a proposal: why they want to implement it. One per proposal and student.
+model Consulta {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  propuestaId String        @map("propuesta_id") @db.Uuid
+  alumnoId    String        @map("alumno_id") @db.Uuid
+  message     String
+  state       ConsultaState @default(PENDING)
+  /// The profesor's note when denying or closing.
+  response    String?
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  propuesta PropuestaProfesor @relation(fields: [propuestaId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  alumno    Alumno            @relation(fields: [alumnoId], references: [userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([propuestaId, alumnoId])
+  @@index([alumnoId, state])
+  @@map("consultas")
+}
+
+enum ConversationKind {
+  DIRECT
+
+  @@map("conversation_kind")
+}
+
+enum ConversationState {
+  OPEN
+  CLOSED
+
+  @@map("conversation_state")
+}
+
+/// A channel between people. It always starts from a request that was accepted (`originType`/`originId`).
+model Conversation {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  kind       ConversationKind
+  state      ConversationState @default(OPEN)
+  originType String            @map("origin_type")
+  originId   String            @map("origin_id") @db.Uuid
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  closedAt   DateTime?         @map("closed_at") @db.Timestamptz(6)
+
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@unique([originType, originId])
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  conversationId String @map("conversation_id") @db.Uuid
+  userId         String @map("user_id") @db.Uuid
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+/// Deleting a message blanks `body` and sets `deletedAt`; the row stays as a tombstone.
+model Message {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  conversationId String    @map("conversation_id") @db.Uuid
+  authorId       String    @map("author_id") @db.Uuid
+  body           String
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  editedAt       DateTime? @map("edited_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  conversation Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  author       User                @relation(fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  attachments  MessageAttachment[]
+
+  @@index([conversationId, id])
+  @@index([authorId, createdAt])
+  @@map("messages")
+}
+
+model MessageAttachment {
+  messageId String @map("message_id") @db.Uuid
+  archivoId String @unique @map("archivo_id") @db.Uuid
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  archivo Archivo @relation(fields: [archivoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([messageId, archivoId])
+  @@map("message_attachments")
 }

@@ -31,6 +31,12 @@ watch(() => user.value?.id, refreshClock);
           <li v-if="user?.type === 'profesor' || user?.type === 'director_externo' || isStaff">
             <NuxtLink to="/protocolos">{{ $t("nav.protocolos") }}</NuxtLink>
           </li>
+          <li v-if="user?.type !== 'director_externo'">
+            <NuxtLink to="/propuestas">{{ $t("nav.propuestas") }}</NuxtLink>
+          </li>
+          <li>
+            <NuxtLink to="/mensajes">{{ $t("nav.mensajes") }}</NuxtLink>
+          </li>
           <li>
             <NuxtLink to="/academias">{{ $t("nav.academias") }}</NuxtLink>
           </li>
@@ -39,6 +45,9 @@ watch(() => user.value?.id, refreshClock);
           </li>
           <li v-if="isStaff && clock?.demoEnabled">
             <NuxtLink to="/admin/clock">{{ $t("nav.clock") }}</NuxtLink>
+          </li>
+          <li>
+            <NuxtLink to="/profile">{{ $t("nav.profile") }}</NuxtLink>
           </li>
           <li>
             <NuxtLink to="/account/sessions">{{ $t("nav.sessions") }}</NuxtLink>

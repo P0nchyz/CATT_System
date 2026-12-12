@@ -1,7 +1,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "../../generated/prisma/client.js";
-import { MAX_ARCHIVO_BYTES, type Archivo } from "@CATT_System/contracts";
+import { MAX_ARCHIVO_BYTES, type Archivo, type ArchivoKind } from "@CATT_System/contracts";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { AuditService } from "../../shared/audit/index.js";
 import { ApiHttpException } from "../../shared/http/index.js";
@@ -13,9 +13,26 @@ export interface UploadedFile {
 }
 
 /** Lets a domain that owns files decide who may read them (keeps this module free of cycles). */
+export type FileUsage = (tx: Prisma.TransactionClient, archivoId: string) => Promise<boolean>;
 export type FileReader = (userId: string, archivoId: string) => Promise<boolean>;
 
 const PDF_MAGIC = Buffer.from("%PDF-");
+const PDF = "application/pdf";
+
+/** The type of an image, read from its first bytes; null when it is not a supported image. */
+function imageType(b: Buffer): string | null {
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return "image/png";
+  }
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (
+    b.subarray(0, 4).toString("latin1") === "RIFF" &&
+    b.subarray(8, 12).toString("latin1") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
 
 const invalid = (title: string) => new ApiHttpException(400, "validation_failed", title);
 
@@ -40,12 +57,26 @@ export class ArchivoService {
   ) {}
 
   private readonly readers: FileReader[] = [];
+  private readonly usages: FileUsage[] = [];
+
+  /** Domains say when a file is attached to something of theirs; attaching again is refused then. */
+  registerUsage(usage: FileUsage) {
+    this.usages.push(usage);
+  }
+
+  async isUsed(tx: Prisma.TransactionClient, archivoId: string): Promise<boolean> {
+    return (await Promise.all(this.usages.map((u) => u(tx, archivoId)))).some(Boolean);
+  }
 
   registerReader(reader: FileReader) {
     this.readers.push(reader);
   }
 
-  async upload(userId: string, file: UploadedFile | undefined): Promise<Archivo> {
+  async upload(
+    userId: string,
+    file: UploadedFile | undefined,
+    kind: ArchivoKind = "pdf",
+  ): Promise<Archivo> {
     if (!file) throw invalid("Falta el archivo");
     const { buffer } = file;
     if (buffer.length === 0) throw invalid("El archivo está vacío");
@@ -53,16 +84,24 @@ export class ArchivoService {
       throw new ApiHttpException(413, "bad_request", "El archivo supera los 10 MB");
     }
     // Content, not the name or the client's content type, decides what a PDF is.
-    if (!buffer.subarray(0, 1024).includes(PDF_MAGIC)) throw invalid("El archivo debe ser un PDF");
+    let contentType = PDF;
+    if (kind === "image") {
+      const detected = imageType(buffer);
+      if (!detected) throw invalid("La imagen debe ser PNG, JPEG o WebP");
+      contentType = detected;
+    } else if (!buffer.subarray(0, 1024).includes(PDF_MAGIC)) {
+      throw invalid("El archivo debe ser un PDF");
+    }
 
     const key = `archivos/${randomUUID()}`;
-    await this.storage.put(key, buffer, "application/pdf");
+    await this.storage.put(key, buffer, contentType);
     try {
       return await this.prisma.$transaction(async (tx) => {
         const row = await tx.archivo.create({
           data: {
             key,
             filename: cleanName(file.originalname),
+            contentType,
             size: buffer.length,
             sha256: createHash("sha256").update(buffer).digest("hex"),
             uploadedById: userId,
@@ -75,7 +114,7 @@ export class ArchivoService {
           entityId: row.id,
           metadata: { filename: row.filename, size: row.size },
         });
-        return { id: row.id, filename: row.filename, size: row.size };
+        return { id: row.id, filename: row.filename, size: row.size, contentType };
       });
     } catch (error) {
       await this.storage.delete(key).catch(() => undefined);
@@ -92,7 +131,11 @@ export class ArchivoService {
         isStaff ||
         (await Promise.all(this.readers.map((r) => r(userId, id)))).some(Boolean));
     if (!row || !allowed) throw new ApiHttpException(404, "not_found", "Archivo no encontrado");
-    return { filename: row.filename, body: await this.storage.get(row.key) };
+    return {
+      filename: row.filename,
+      contentType: row.contentType,
+      body: await this.storage.get(row.key),
+    };
   }
 
   /** Who uploaded it, or null if there is no such file. */

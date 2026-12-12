@@ -4,6 +4,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Res,
   UploadedFile,
   UseInterceptors,
@@ -16,6 +17,7 @@ import {
   MAX_ARCHIVO_BYTES,
   archivoSchema,
   type Archivo,
+  uploadQuerySchema,
 } from "@CATT_System/contracts";
 import { zodSchema } from "../../shared/docs/index.js";
 import { CurrentUser, type AuthContext } from "../../shared/security/index.js";
@@ -26,7 +28,10 @@ import { ArchivoService, type UploadedFile as Upload } from "./archivo.service.j
 export class ArchivosController {
   constructor(private readonly archivos: ArchivoService) {}
 
-  @ApiOperation({ summary: "Upload a PDF (up to 10 MB). Attach it by id to what it belongs to" })
+  @ApiOperation({
+    summary:
+      "Upload a PDF (default) or, with ?kind=image, a PNG/JPEG/WebP (up to 10 MB). Attach it by id",
+  })
   @ApiConsumes("multipart/form-data")
   @ApiCreatedResponse({ schema: zodSchema(archivoSchema) })
   @UseInterceptors(
@@ -36,9 +41,10 @@ export class ArchivosController {
   @Post()
   upload(
     @UploadedFile() file: Upload | undefined,
+    @Query() query: unknown,
     @CurrentUser() me: AuthContext,
   ): Promise<Archivo> {
-    return this.archivos.upload(me.userId, file);
+    return this.archivos.upload(me.userId, file, uploadQuerySchema.parse(query).kind);
   }
 
   @ApiOperation({ summary: "Download a PDF the caller may read" })
@@ -48,7 +54,7 @@ export class ArchivosController {
     @CurrentUser() me: AuthContext,
     @Res() res: Response,
   ) {
-    const { filename, body } = await this.archivos.download(
+    const { filename, contentType, body } = await this.archivos.download(
       me.userId,
       me.type === "PERSONAL_CATT",
       id,
@@ -56,9 +62,10 @@ export class ArchivosController {
     res
       .status(200)
       .set({
-        "content-type": "application/pdf",
+        "content-type": contentType,
         "content-length": String(body.length),
-        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
+        // Images are shown in place (avatars); everything else is downloaded.
+        "content-disposition": `${contentType.startsWith("image/") ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(filename)}`,
         "cache-control": "private, no-store",
         "x-content-type-options": "nosniff",
       })

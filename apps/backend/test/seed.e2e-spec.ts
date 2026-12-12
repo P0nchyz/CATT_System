@@ -9,6 +9,8 @@ import { AcademiaService } from "../src/domain/academia/index.js";
 import { CalendarService } from "../src/domain/calendar/index.js";
 import { IdentityService, InvitationService } from "../src/domain/identity/index.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
+import { MessagingService } from "../src/domain/messaging/index.js";
+import { PropuestaService } from "../src/domain/propuesta/index.js";
 import { ProtocoloService } from "../src/domain/protocolo/index.js";
 import { AlreadySeededError, runSeed, SEED_ADMIN, SEED_PASSWORD } from "../src/seed.run.js";
 
@@ -25,6 +27,8 @@ describe("Seed (e2e)", () => {
       academias: app.get(AcademiaService),
       calendar: app.get(CalendarService),
       protocolos: app.get(ProtocoloService),
+      propuestas: app.get(PropuestaService),
+      messaging: app.get(MessagingService),
       year: 2026,
       out: (l) => lines.push(l),
     });
@@ -43,7 +47,7 @@ describe("Seed (e2e)", () => {
   });
 
   beforeEach(async () => {
-    await prisma.$executeRaw`TRUNCATE users, academias, periodos, simulated_clock, audit_log, login_throttle, session, altcha_used_challenge RESTART IDENTITY CASCADE`;
+    await prisma.$executeRaw`TRUNCATE users, academias, conversations, periodos, simulated_clock, audit_log, login_throttle, session, altcha_used_challenge RESTART IDENTITY CASCADE`;
   });
 
   it("creates a coherent data set and refuses to run twice", async () => {
@@ -73,6 +77,12 @@ describe("Seed (e2e)", () => {
     expect(draft.state).toBe("DRAFT");
     expect(draft.miembros).toHaveLength(2);
     expect(draft.invitaciones).toHaveLength(1);
+
+    // Two proposals, one with an accepted inquiry and a conversation.
+    expect(await prisma.propuestaProfesor.count()).toBe(2);
+    expect(await prisma.consulta.count({ where: { state: "ACCEPTED" } })).toBe(1);
+    expect(await prisma.conversation.count()).toBe(1);
+    expect(await prisma.message.count()).toBe(2);
 
     // A profesor still waiting for an invitation, whose link works.
     expect(lines.join("\n")).toContain("/invitation#");

@@ -26,7 +26,10 @@
     "clock": "Reloj de demo",
     "protocolo": "Mi protocolo",
     "protocolos": "Protocolos que dirijo",
-    "sinodales": "Sinodales"
+    "sinodales": "Sinodales",
+    "profile": "Mi perfil",
+    "propuestas": "Propuestas",
+    "mensajes": "Mensajes"
   },
   "home": {
     "title": "Sistema de gestión de Trabajos Terminales",
@@ -191,7 +194,7 @@
       "pending_invites": "Hay invitaciones pendientes: cancélalas o espera su respuesta.",
       "incomplete": "Faltan datos para enviar: descripción, formato o director.",
       "cedula_registered": "Esa cédula ya está registrada: elige al director externo existente.",
-      "email_taken": "Ese correo ya pertenece a un usuario.",
+      "email_taken": "Ese correo ya pertenece a otro usuario.",
       "not_format_check": "El protocolo no está en revisión de formato.",
       "requests_pending": "Aprueba primero a los directores externos solicitados.",
       "public_id_taken": "Ese identificador ya está en uso.",
@@ -211,7 +214,25 @@
       "not_awaiting_dictamen": "El protocolo no espera dictamen.",
       "reason_required": "El motivo es obligatorio al rechazar.",
       "not_restructuring": "El protocolo no está en reestructuración.",
-      "no_changes": "Cambia el nombre, la descripción o el formato antes de enviar."
+      "no_changes": "Cambia el nombre, la descripción o el formato antes de enviar.",
+      "name_locked": "Los alumnos no pueden cambiar su nombre.",
+      "contact_invalid": "Datos de contacto no válidos: debe haber exactamente uno principal, sin repetidos (y los alumnos conservan al menos uno).",
+      "avatar_invalid": "La imagen no es válida.",
+      "not_owner": "Solo quien creó la propuesta puede hacerlo.",
+      "not_open": "La propuesta no está abierta.",
+      "already_inquired": "Ya enviaste una consulta sobre esta propuesta.",
+      "alumno_busy": "El alumno ya participa en un protocolo.",
+      "too_many_pending": "Tienes demasiadas consultas pendientes.",
+      "consulta_not_found": "La consulta no existe.",
+      "too_many_files": "Máximo cinco archivos.",
+      "not_participant": "No participas en esta conversación.",
+      "conversation_closed": "La conversación está cerrada.",
+      "not_author": "Solo quien lo escribió puede cambiarlo.",
+      "message_deleted": "El mensaje fue eliminado.",
+      "rate_limited": "Estás enviando demasiados mensajes: espera un momento.",
+      "draft_started": "El borrador ya se inició.",
+      "propuesta_invalid": "No fuiste elegido para implementar esta propuesta.",
+      "no_selection": "No fuiste elegido para implementar esta propuesta."
     }
   },
   "error": {
@@ -406,7 +427,8 @@
     "dictamenFile": "Dictamen (PDF)",
     "sendDictamen": "Subir dictamen",
     "restructureHint": "Cambia el nombre, la descripción o el formato y envía a la segunda ronda con los mismos sinodales.",
-    "restructure": "Enviar a segunda ronda"
+    "restructure": "Enviar a segunda ronda",
+    "fromPropuesta": "Propuesta de profesor"
   },
   "sinodales": {
     "title": "Sinodales",
@@ -419,5 +441,91 @@
     "assignMember": "Asignar a un miembro",
     "assign": "Asignar",
     "toEvaluate": "pendiente de tu evaluación"
+  },
+  "profile": {
+    "title": "Perfil",
+    "saved": "Cambios guardados.",
+    "types": {
+      "alumno": "Alumno",
+      "profesor": "Profesor",
+      "personal_catt": "Personal CATT",
+      "director_externo": "Director externo"
+    },
+    "avatar": "Foto",
+    "avatarHint": "Subir foto (PNG, JPEG o WebP)",
+    "removeAvatar": "Quitar foto",
+    "names": "Nombre",
+    "nameLocked": "Tu nombre está ligado a tu boleta y no se puede cambiar.",
+    "emails": "Correos",
+    "phones": "Teléfonos",
+    "socials": "Enlaces",
+    "label": "Etiqueta",
+    "url": "Enlace",
+    "primary": "principal",
+    "public": "público",
+    "add": "Agregar"
+  },
+  "propuesta": {
+    "title": "Propuestas de profesores",
+    "new": "Nueva propuesta",
+    "onlyMine": "Solo las mías",
+    "none": "No hay propuestas.",
+    "pending": "{n} consulta(s) pendiente(s)",
+    "myConsultas": "Mis consultas",
+    "noConsultas": "No has enviado consultas.",
+    "fieldTitle": "Título",
+    "description": "Descripción",
+    "files": "Archivos de referencia",
+    "addFile": "Agregar PDF",
+    "archive": "Archivar",
+    "unarchive": "Reabrir",
+    "inquire": "Enviar consulta",
+    "why": "¿Por qué te gustaría implementarla?",
+    "send": "Enviar",
+    "myConsulta": "Mi consulta",
+    "withdraw": "Retirar consulta",
+    "response": "Respuesta",
+    "consultas": "Consultas",
+    "note": "Mensaje (opcional)",
+    "accept": "Aceptar",
+    "deny": "Rechazar",
+    "closeConsulta": "Cerrar",
+    "states": {
+      "open": "Abierta",
+      "in_development": "En desarrollo",
+      "closed": "Cerrada",
+      "archived": "Archivada"
+    },
+    "consultaStates": {
+      "pending": "Pendiente",
+      "accepted": "Aceptada",
+      "denied": "Rechazada",
+      "withdrawn": "Retirada",
+      "selected": "Elegida",
+      "closed": "Cerrada"
+    },
+    "openConversation": "Abrir conversación",
+    "startDraft": "Iniciar borrador con esta propuesta",
+    "select": "Elegir para implementarla",
+    "unselect": "Quitar elección",
+    "implementedBy": "Ver el protocolo que la implementa"
+  },
+  "messages": {
+    "title": "Mensajes",
+    "conversation": "Conversación",
+    "all": "Todas las conversaciones",
+    "none": "No tienes conversaciones.",
+    "states": {
+      "open": "Abierta",
+      "closed": "Cerrada"
+    },
+    "close": "Cerrar conversación",
+    "older": "Ver mensajes anteriores",
+    "edited": "editado",
+    "deleted": "Mensaje eliminado",
+    "text": "Mensaje",
+    "edit": "Editar",
+    "attach": "Adjuntar archivo (PDF o imagen)",
+    "send": "Enviar"
   }
 }

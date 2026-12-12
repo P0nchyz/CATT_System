@@ -19,6 +19,8 @@ import { PrismaService } from "../../prisma/prisma.service.js";
 import { AuditService, type AuditEntry } from "../../shared/audit/index.js";
 import { ArchivoService } from "../archivo/index.js";
 import { CalendarService } from "../calendar/index.js";
+import { ProfileService } from "../profile/index.js";
+import { PropuestaError, PropuestaService } from "../propuesta/index.js";
 import { ProtocoloError } from "./protocolo.errors.js";
 
 /** Who is asking: enough to decide what they may see. */
@@ -29,11 +31,12 @@ export interface Viewer {
 
 const userSelect = { name: true, lastName: true, secondLastName: true } as const;
 
-const fileSelect = { id: true, filename: true, size: true } as const;
+const fileSelect = { id: true, filename: true, size: true, contentType: true } as const;
 
 const detailInclude = {
   periodo: { select: { id: true, year: true, term: true } },
-  formato: { select: { id: true, filename: true, size: true } },
+  propuesta: { select: { id: true, title: true } },
+  formato: { select: fileSelect },
   miembros: { include: { alumno: { include: { user: { select: userSelect } } } } },
   invitaciones: { include: { alumno: { include: { user: { select: userSelect } } } } },
   directores: {
@@ -62,6 +65,8 @@ const detailInclude = {
   dictamenes: { orderBy: { round: "asc" }, include: { archivo: { select: fileSelect } } },
 } satisfies Prisma.ProtocoloInclude;
 type ProtocoloRow = Prisma.ProtocoloGetPayload<{ include: typeof detailInclude }>;
+
+export const PDF = "application/pdf";
 
 const lower = <T extends string>(s: T) => s.toLowerCase() as Lowercase<T>;
 const alumnoRef = (a: {
@@ -100,8 +105,27 @@ export class ProtocoloService {
     private readonly audit: AuditService,
     private readonly archivos: ArchivoService,
     private readonly calendar: CalendarService,
+    private readonly propuestas: PropuestaService,
+    profiles: ProfileService,
   ) {
     // Members, directores and staff can download the formato of a protocolo they can see.
+    archivos.registerUsage((tx, id) => fileInUse(tx, id));
+    // Anyone who can see a protocolo may see the profiles of its members and directores.
+    profiles.registerRelation(async (viewerId, targetId) => {
+      const viewer = await this.prisma.user.findUnique({ where: { id: viewerId } });
+      if (!viewer) return false;
+      const rows = await this.prisma.protocolo.findMany({
+        where: {
+          OR: [
+            { miembros: { some: { alumnoId: targetId } } },
+            { directores: { some: { OR: [{ profesorId: targetId }, { externoId: targetId }] } } },
+          ],
+        },
+        include: detailInclude,
+      });
+      const jefeOf = await this.jefeAcademiaId(viewerId);
+      return rows.some((p) => canSee(p, { userId: viewerId, type: viewer.type }, jefeOf));
+    });
     archivos.registerReader(async (userId, archivoId) => {
       const p = await this.prisma.protocolo.findFirst({
         where: {
@@ -279,25 +303,63 @@ export class ProtocoloService {
 
   async create(actorId: string, input: CreateProtocoloRequest): Promise<string> {
     return this.guarded(() =>
-      this.prisma.$transaction(async (tx) => {
-        if (await tx.protocoloMiembro.findFirst({ where: { alumnoId: actorId, endedAt: null } })) {
-          throw inAProtocolo();
-        }
-        const p = await tx.protocolo.create({
-          data: {
-            title: input.title,
-            description: input.description ?? "",
-            authorId: actorId,
-            miembros: { create: { alumnoId: actorId } },
-          },
-        });
-        // Being in a protocolo cancels every other pending invitation.
-        await tx.protocoloInvitacion.deleteMany({ where: { alumnoId: actorId } });
-        await this.event(tx, p.id, actorId, "created", null, "DRAFT");
-        await this.record(tx, actorId, "protocolo.created", p.id, { title: p.title });
-        return p.id;
-      }),
+      this.prisma
+        .$transaction(async (tx) => {
+          if (
+            await tx.protocoloMiembro.findFirst({ where: { alumnoId: actorId, endedAt: null } })
+          ) {
+            throw inAProtocolo();
+          }
+          // Starting from a proposal: its data is the starting point, and its profesor directs.
+          const origin = input.propuestaId
+            ? await this.propuestas.claim(tx, actorId, input.propuestaId)
+            : null;
+          const p = await tx.protocolo.create({
+            data: {
+              title: input.title ?? origin!.title,
+              description: input.description ?? origin?.description ?? "",
+              authorId: actorId,
+              propuestaId: input.propuestaId ?? null,
+              miembros: { create: { alumnoId: actorId } },
+            },
+          });
+          if (origin) await this.addProposingDirector(tx, p.id, origin.profesorId);
+          // Being in a protocolo cancels every other pending invitation.
+          await tx.protocoloInvitacion.deleteMany({ where: { alumnoId: actorId } });
+          await this.event(tx, p.id, actorId, "created", null, "DRAFT");
+          await this.record(tx, actorId, "protocolo.created", p.id, { title: p.title });
+          return p.id;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof PropuestaError) throw fail("propuesta_invalid", error.message);
+          throw error;
+        }),
     );
+  }
+
+  /**
+   * The proposing profesor becomes the first director, when there is a period to count their
+   * limit in (without one nobody can pick directores yet: the students do it later).
+   */
+  private async addProposingDirector(
+    tx: Prisma.TransactionClient,
+    protocoloId: string,
+    profesorId: string,
+  ) {
+    const { periodo } = await this.calendar.submissionContext();
+    if (!periodo) return;
+    const active = await tx.user.findFirst({
+      where: { id: profesorId, type: "PROFESOR", ...ACTIVE_USER },
+    });
+    if (!active) return;
+    await this.assertUnderLimit(
+      tx,
+      profesorId,
+      protocoloId,
+      periodo.maxDirectoresPorProfesor,
+      "pick",
+    );
+    await tx.protocoloDirector.create({ data: { protocoloId, position: 1, profesorId } });
   }
 
   async update(actorId: string, id: string, input: { title?: string; description?: string }) {
@@ -318,7 +380,9 @@ export class ProtocoloService {
               where: { protocoloId_alumnoId: { protocoloId: id, alumnoId: uploader.uploadedById } },
             }))
           : false;
-        if (!uploader || !isMember) throw fail("archivo_invalid", "El archivo no es válido");
+        if (!uploader || !isMember || uploader.contentType !== PDF) {
+          throw fail("archivo_invalid", "El archivo no es válido");
+        }
         if (p.formatoId === archivoId) return null;
         if (await fileInUse(tx, archivoId))
           throw fail("archivo_invalid", "El archivo ya está en uso");
@@ -524,6 +588,7 @@ export class ProtocoloService {
         throw fail("last_member", "Eres el último integrante: el borrador se eliminará");
       }
       const requests = await tx.solicitudDirectorExterno.findMany({ where: { protocoloId: id } });
+      if (p.propuestaId) await this.propuestas.releaseDraft(tx, p.propuestaId);
       await tx.protocolo.delete({ where: { id } });
       const keys: (string | null)[] = [];
       const files = [p.formatoId, ...requests.flatMap((r) => [r.cvId, r.cedulaFileId])];
@@ -688,7 +753,9 @@ export class ProtocoloService {
         !!(await tx.protocoloMiembro.findUnique({
           where: { protocoloId_alumnoId: { protocoloId, alumnoId: archivo.uploadedById } },
         }));
-      if (!member) throw fail("archivo_invalid", "El archivo no es válido");
+      if (!member || archivo.contentType !== PDF) {
+        throw fail("archivo_invalid", "El archivo no es válido");
+      }
       if (!reusable.includes(archivoId) && (await fileInUse(tx, archivoId))) {
         throw fail("archivo_invalid", "El archivo ya está en uso");
       }
@@ -810,6 +877,7 @@ function toDetail(
     state,
     round: p.round,
     publicId: p.publicId,
+    propuesta: p.propuesta,
     periodo: p.periodo && { id: p.periodo.id, label: `${p.periodo.year}/${p.periodo.term}` },
     formato: p.formato,
     miembros: p.miembros.map((m) => alumnoRef(m.alumno)),

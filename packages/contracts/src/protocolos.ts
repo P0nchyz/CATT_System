@@ -22,10 +22,20 @@ export type ProtocoloState = (typeof PROTOCOLO_STATES)[number];
 const title = z.string().trim().min(1).max(PROTOCOLO_TITLE_MAX);
 const description = z.string().trim().max(PROTOCOLO_DESCRIPTION_MAX);
 
-export const createProtocoloRequestSchema = z.object({
-  title,
-  description: description.optional(),
-});
+/**
+ * A draft is created either from scratch (title required) or from a profesor's proposal the
+ * student was selected for: then title and description are copied from it unless given.
+ */
+export const createProtocoloRequestSchema = z
+  .object({
+    title: title.optional(),
+    description: description.optional(),
+    propuestaId: z.uuid().optional(),
+  })
+  .refine((v) => v.title !== undefined || v.propuestaId !== undefined, {
+    message: "Falta el título",
+    path: ["title"],
+  });
 
 export type CreateProtocoloRequest = z.infer<typeof createProtocoloRequestSchema>;
 
@@ -177,6 +187,8 @@ export const protocoloDetailSchema = z.object({
   state: z.enum(PROTOCOLO_STATES),
   round: z.number().int(),
   publicId: z.string().nullable(),
+  /** The profesor proposal this draft implements. */
+  propuesta: z.object({ id: z.string(), title: z.string() }).nullable(),
   periodo: z.object({ id: z.string(), label: z.string() }).nullable(),
   formato: archivoSchema.nullable(),
   miembros: z.array(alumnoRefSchema),

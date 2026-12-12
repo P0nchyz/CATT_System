@@ -1,3 +1,5 @@
+import { MessagingService } from "./domain/messaging/index.js";
+import { PropuestaService } from "./domain/propuesta/index.js";
 import { ProtocoloError, ProtocoloService } from "./domain/protocolo/index.js";
 import {
   IdentityError,
@@ -18,6 +20,8 @@ export interface SeedDeps {
   academias: AcademiaService;
   calendar: CalendarService;
   protocolos: ProtocoloService;
+  propuestas: PropuestaService;
+  messaging: MessagingService;
   /** Defaults to the current year; periods are laid out around it. */
   year?: number;
   out: (line: string) => void;
@@ -88,7 +92,8 @@ const TERMS = {
  * and audit entry applies exactly as in real use. Not idempotent: it refuses to run twice.
  */
 export async function runSeed(deps: SeedDeps) {
-  const { identity, invitations, academias, calendar, protocolos, out } = deps;
+  const { identity, invitations, academias, calendar, protocolos, propuestas, messaging, out } =
+    deps;
   const year = deps.year ?? new Date().getFullYear();
 
   const seeded = await identity.findPersonalCattByUsername(SEED_ADMIN).then(
@@ -228,6 +233,31 @@ export async function runSeed(deps: SeedDeps) {
   } catch (error) {
     if (!(error instanceof ProtocoloError)) throw error; // no period today: left without director
   }
+
+  // Two proposals of a profesor; a student has an inquiry waiting on the first.
+  const robot = await propuestas.create(profId["prof.torres"]!, {
+    title: "Robot recolector de residuos",
+    description: "Robot móvil que clasifica residuos en el campus.",
+  });
+  await propuestas.create(profId["prof.torres"]!, { title: "Monitor de calidad del aire" });
+  await propuestas.inquire(
+    valeria!,
+    robot,
+    "Me interesa la robótica móvil y ya tengo experiencia con ROS.",
+  );
+
+  // The profesor accepts it: a conversation opens and they exchange a couple of messages.
+  const [consulta] = await propuestas.myConsultas(valeria!);
+  await propuestas.accept(profId["prof.torres"]!, robot, consulta!.id);
+  const [conversation] = (await messaging.mine(valeria!)).items;
+  await messaging.send(profId["prof.torres"]!, conversation!.id, {
+    body: "Hola Valeria, cuéntame qué experiencia tienes.",
+    archivoIds: [],
+  });
+  await messaging.send(valeria!, conversation!.id, {
+    body: "Trabajé con ROS en un curso y tengo un prototipo con Arduino.",
+    archivoIds: [],
+  });
 
   out("Datos de ejemplo creados.");
   out("");

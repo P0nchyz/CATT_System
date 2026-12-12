@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { ProtocoloError } from "./protocolo.errors.js";
-import { fileInUse, lockProtocolo, ProtocoloService } from "./protocolo.service.js";
+import { fileInUse, PDF, lockProtocolo, ProtocoloService } from "./protocolo.service.js";
 import { ProtocoloSinodalService } from "./protocolo.sinodal.service.js";
 
 const fail = (code: ConstructorParameters<typeof ProtocoloError>[0], message: string) =>
@@ -170,7 +170,12 @@ export class ProtocoloEvaluacionService {
   /** A PDF the actor uploaded and nothing else uses. */
   private async assertOwnFile(tx: Prisma.TransactionClient, actorId: string, archivoId: string) {
     const archivo = await tx.archivo.findUnique({ where: { id: archivoId } });
-    if (!archivo || archivo.uploadedById !== actorId || (await fileInUse(tx, archivoId))) {
+    if (
+      !archivo ||
+      archivo.uploadedById !== actorId ||
+      archivo.contentType !== PDF ||
+      (await fileInUse(tx, archivoId))
+    ) {
       throw fail("archivo_invalid", "El archivo no es válido");
     }
   }

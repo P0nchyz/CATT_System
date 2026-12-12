@@ -20,10 +20,17 @@ const fullName = (p: { name: string; lastName: string; secondLastName: string | 
       <a :href="`${apiBase}/archivos/${protocolo.formato.id}`">{{ protocolo.formato.filename }}</a>
     </p>
 
+    <p v-if="protocolo.propuesta">
+      {{ $t("protocolo.fromPropuesta") }}:
+      <NuxtLink :to="`/propuestas/${protocolo.propuesta.id}`">{{
+        protocolo.propuesta.title
+      }}</NuxtLink>
+    </p>
+
     <h2>{{ $t("protocolo.miembros") }}</h2>
     <ul>
       <li v-for="m in protocolo.miembros" :key="m.userId">
-        {{ fullName(m) }} ({{ m.numeroBoleta }})
+        <NuxtLink :to="`/users/${m.userId}`">{{ fullName(m) }}</NuxtLink> ({{ m.numeroBoleta }})
       </li>
     </ul>
 
@@ -31,7 +38,9 @@ const fullName = (p: { name: string; lastName: string; secondLastName: string | 
     <p v-if="!protocolo.directores.length">{{ $t("protocolo.noDirectores") }}</p>
     <ul v-else>
       <li v-for="d in protocolo.directores" :key="d.position">
-        {{ fullName(d) }} ({{ $t(`protocolo.directorTypes.${d.type}`) }})
+        <NuxtLink v-if="d.userId" :to="`/users/${d.userId}`">{{ fullName(d) }}</NuxtLink>
+        <template v-else>{{ fullName(d) }}</template>
+        ({{ $t(`protocolo.directorTypes.${d.type}`) }})
         <template v-if="d.solicitud">
           · {{ d.solicitud.email }} · {{ d.solicitud.phone }} · {{ $t("protocolo.cedula") }}
           {{ d.solicitud.cedula }} ·

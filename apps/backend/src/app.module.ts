@@ -8,9 +8,13 @@ import { AdminModule } from "./domain/admin/index.js";
 import { CalendarModule } from "./domain/calendar/index.js";
 import { ArchivoModule } from "./domain/archivo/index.js";
 import { AuthModule } from "./domain/auth/index.js";
+import { MessagingModule } from "./domain/messaging/index.js";
+import { ProfileModule } from "./domain/profile/index.js";
+import { PropuestaModule } from "./domain/propuesta/index.js";
 import { ProtocoloModule } from "./domain/protocolo/index.js";
 import { RegistrationModule } from "./domain/registration/index.js";
 import { PrismaModule } from "./prisma/prisma.module.js";
+import { EventsModule } from "./shared/events/index.js";
 import { AuditModule } from "./shared/audit/index.js";
 import { HealthModule } from "./shared/health/index.js";
 import { HttpModule } from "./shared/http/index.js";
@@ -29,6 +33,7 @@ import { QueueModule } from "./shared/event-bus/index.js";
     LoggingModule,
     PrismaModule,
     AuditModule,
+    EventsModule,
     HttpModule,
     SecurityModule,
     AuthModule,
@@ -37,6 +42,9 @@ import { QueueModule } from "./shared/event-bus/index.js";
     AcademiaModule,
     ArchivoModule,
     CalendarModule,
+    MessagingModule,
+    ProfileModule,
+    PropuestaModule,
     ProtocoloModule,
     StorageModule,
     HealthModule,
