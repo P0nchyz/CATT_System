@@ -3,6 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { envSchema } from "./config/env.schema.js";
 import { AppController } from "./app.controller.js";
 import { AppService } from "./app.service.js";
+import { AcademiaModule } from "./domain/academia/index.js";
 import { AdminModule } from "./domain/admin/index.js";
 import { AuthModule } from "./domain/auth/index.js";
 import { RegistrationModule } from "./domain/registration/index.js";
@@ -30,6 +31,7 @@ import { QueueModule } from "./shared/event-bus/index.js";
     AuthModule,
     RegistrationModule,
     AdminModule,
+    AcademiaModule,
     StorageModule,
     HealthModule,
     QueueModule.register("api"),

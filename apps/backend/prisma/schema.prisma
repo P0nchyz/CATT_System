@@ -194,8 +194,10 @@ model UserSocial {
 }
 
 model Profesor {
-  userId    String     @id @map("user_id") @db.Uuid
-  academias Academia[]
+  userId String @id @map("user_id") @db.Uuid
+
+  jefeDe     Academia?         @relation("AcademiaJefe")
+  membresias AcademiaMiembro[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
@@ -227,12 +229,34 @@ model Alumno {
   @@map("alumnos")
 }
 
+/// Department. `nombre` is editable and not unique. Deleting one is a hard delete that
+/// cascades to its memberships (rare; revisit soft delete if it becomes a concern).
+/// Invariant kept by the academia service, not the database: the jefe is always also a member.
 model Academia {
-  id         String     @id @default(uuid(7)) @db.Uuid
-  nombre     String     @unique
-  profesores Profesor[]
+  id        String   @id @default(uuid(7)) @db.Uuid
+  nombre    String
+  /// Optional. Unique: a profesor heads at most one academia.
+  jefeId    String?  @unique @map("jefe_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  jefe     Profesor?         @relation("AcademiaJefe", fields: [jefeId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+  miembros AcademiaMiembro[]
 
   @@map("academias")
+}
+
+model AcademiaMiembro {
+  academiaId String   @map("academia_id") @db.Uuid
+  profesorId String   @map("profesor_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  academia Academia @relation(fields: [academiaId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  profesor Profesor @relation(fields: [profesorId], references: [userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([academiaId, profesorId])
+  @@index([profesorId])
+  @@map("academia_miembros")
 }
 
 model Protocolo {

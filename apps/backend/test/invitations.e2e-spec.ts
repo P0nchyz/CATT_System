@@ -83,12 +83,7 @@ describe("Invitations and reset links (e2e)", () => {
   describe("creating a profesor", () => {
     it("returns a one-time link and stores only its hash", async () => {
       const admin = await asAdmin();
-      const academia = await prisma.academia.create({ data: { nombre: "Sistemas" } });
-      const res = await admin.post("/api/admin/profesores", {
-        name: "Luis",
-        lastName: "Gómez",
-        academiaIds: [academia.id, academia.id],
-      });
+      const res = await admin.post("/api/admin/profesores", { name: "Luis", lastName: "Gómez" });
       expect(res.status).toBe(201);
       expect(res.body.link).toBe(`/invitation#${res.body.token}`);
       expect(res.body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -101,19 +96,11 @@ describe("Invitations and reset links (e2e)", () => {
         JSON.stringify((await prisma.auditLog.findMany()).map((e) => e.metadata)),
       ).not.toContain(res.body.token);
       expect(await prisma.account.count({ where: { user: { type: "PROFESOR" } } })).toBe(0);
-      expect(
-        (await prisma.profesor.findFirstOrThrow({ include: { academias: true } })).academias,
-      ).toHaveLength(1);
+      expect(await prisma.academiaMiembro.count()).toBe(0);
     });
 
-    it("rejects unknown academias and bad names without leaving anything behind", async () => {
+    it("rejects bad names without leaving anything behind", async () => {
       const admin = await asAdmin();
-      const res = await admin.post("/api/admin/profesores", {
-        name: "Luis",
-        lastName: "Gómez",
-        academiaIds: ["0198f0a2-0000-7000-8000-000000000000"],
-      });
-      expect(res.status).toBe(400);
       expect((await admin.post("/api/admin/profesores", { name: "" })).status).toBe(400);
       expect(await prisma.user.count({ where: { type: "PROFESOR" } })).toBe(0);
     });

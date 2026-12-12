@@ -126,19 +126,17 @@ describe("IdentityService (integration)", () => {
 
   describe("profesor", () => {
     it("is created without an account, with a profesor profile", async () => {
-      const academia = await prisma.academia.create({ data: { nombre: "Sistemas" } });
       const user = await identity.createProfesor("some-user-id", {
         name: "Luis",
         lastName: "Gómez",
-        academiaIds: [academia.id],
       });
       const full = await prisma.user.findUniqueOrThrow({
         where: { id: user.id },
-        include: { account: true, profesor: { include: { academias: true } } },
+        include: { account: true, profesor: { include: { membresias: true } } },
       });
       expect(full.type).toBe("PROFESOR");
       expect(full.account).toBeNull();
-      expect(full.profesor?.academias.map((a) => a.nombre)).toEqual(["Sistemas"]);
+      expect(full.profesor?.membresias).toEqual([]);
     });
   });
 

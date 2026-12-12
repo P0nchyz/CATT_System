@@ -7,9 +7,8 @@ export type InvitationPurposeName = (typeof INVITATION_PURPOSES)[number];
 /** Where the invitee opens the link. The token travels in the fragment, never in the path. */
 export const INVITATION_PAGE_PATH = "/invitation";
 
-export const createProfesorRequestSchema = personNameFieldsSchema.extend({
-  academiaIds: z.array(z.uuid()).max(20).default([]),
-});
+/** Academia membership is managed by each academia's jefe, never at creation. */
+export const createProfesorRequestSchema = personNameFieldsSchema;
 
 /**
  * Shown once to the personal_CATT, who hands the link over by their own means (there is no

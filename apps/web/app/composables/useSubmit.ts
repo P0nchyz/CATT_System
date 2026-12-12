@@ -12,6 +12,8 @@ export function useSubmit() {
   const message = computed(() => {
     const e = error.value;
     if (!e) return null;
+    const detailKey = `errors.detail.${e.problem.detail}`;
+    if (e.problem.detail && te(detailKey)) return t(detailKey);
     const key = `errors.${e.code}`;
     return te(key) ? t(key, { seconds: e.problem.retryAfterSeconds ?? 0 }) : e.problem.title;
   });

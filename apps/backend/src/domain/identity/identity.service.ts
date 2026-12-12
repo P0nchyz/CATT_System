@@ -25,9 +25,7 @@ const personalCattSchema = personNameFieldsSchema.extend({
 });
 export type CreatePersonalCattInput = z.input<typeof personalCattSchema>;
 
-const profesorSchema = personNameFieldsSchema.extend({
-  academiaIds: z.array(z.uuid()).default([]),
-});
+const profesorSchema = personNameFieldsSchema;
 export type CreateProfesorInput = z.input<typeof profesorSchema>;
 
 /**
@@ -89,17 +87,12 @@ export class IdentityService {
    */
   async createProfesor(actor: Actor, raw: CreateProfesorInput) {
     const input = parse(profesorSchema, raw);
-    input.academiaIds = [...new Set(input.academiaIds)];
     return this.write(async (tx) => {
-      const known = await tx.academia.count({ where: { id: { in: input.academiaIds } } });
-      if (known !== input.academiaIds.length) {
-        throw new IdentityError("invalid_input", "Alguna academia no existe");
-      }
       const user = await tx.user.create({
         data: {
           ...nameData(input),
           type: "PROFESOR",
-          profesor: { create: { academias: { connect: input.academiaIds.map((id) => ({ id })) } } },
+          profesor: { create: {} },
         },
       });
       await this.audit.record(tx, {
@@ -344,7 +337,10 @@ export class IdentityService {
       where: { type: "PROFESOR", deletedAt: null, ...(opts.after && { id: { gt: opts.after } }) },
       orderBy: { id: "asc" },
       take: opts.limit + 1,
-      include: { account: true, profesor: { include: { academias: true } } },
+      include: {
+        account: true,
+        profesor: { include: { membresias: { include: { academia: true } } } },
+      },
     });
     const page = rows.slice(0, opts.limit);
     return {
@@ -353,16 +349,28 @@ export class IdentityService {
         name: u.name,
         lastName: u.lastName,
         secondLastName: u.secondLastName,
-        academias: (u.profesor?.academias ?? []).map((a) => a.nombre).sort(),
-        status: !u.account
-          ? ("invited" as const)
-          : u.account.status === "DISABLED"
-            ? ("disabled" as const)
-            : ("active" as const),
+        academias: (u.profesor?.membresias ?? []).map((m) => m.academia.nombre).sort(),
+        status: profesorStatus(u.account),
         username: u.account?.username ?? null,
       })),
       nextCursor: rows.length > opts.limit ? page[page.length - 1]!.id : null,
     };
+  }
+
+  /** Every profesor, for pickers. Name and account state only. */
+  async listProfesorDirectory() {
+    const rows = await this.prisma.user.findMany({
+      where: { type: "PROFESOR", deletedAt: null },
+      orderBy: [{ lastName: "asc" }, { secondLastName: "asc" }, { name: "asc" }, { id: "asc" }],
+      include: { account: { select: { status: true } } },
+    });
+    return rows.map((u) => ({
+      userId: u.id,
+      name: u.name,
+      lastName: u.lastName,
+      secondLastName: u.secondLastName,
+      status: profesorStatus(u.account),
+    }));
   }
 
   // --- internals -----------------------------------------------------------
@@ -509,6 +517,14 @@ function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
   }
   return result.data;
 }
+
+/** `invited` = no account yet (link pending). */
+export const profesorStatus = (account: { status: AccountStatus } | null) =>
+  !account
+    ? ("invited" as const)
+    : account.status === "DISABLED"
+      ? ("disabled" as const)
+      : ("active" as const);
 
 const names = (p: { name: string; lastName: string; secondLastName?: string | null }) =>
   [p.name, p.lastName, p.secondLastName].filter((v): v is string => !!v);

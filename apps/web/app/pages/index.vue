@@ -5,6 +5,11 @@ const { user } = useAuth();
 <template>
   <PageSection :title="$t('home.title')">
     <p>{{ $t("home.welcome", { name: user?.name }) }}</p>
+    <ul>
+      <li>
+        <NuxtLink to="/academias">{{ $t("nav.academias") }}</NuxtLink>
+      </li>
+    </ul>
     <ul v-if="user?.type === 'personal_catt'">
       <li>
         <NuxtLink to="/admin/registrations">{{ $t("nav.registrations") }}</NuxtLink>
@@ -13,6 +18,5 @@ const { user } = useAuth();
         <NuxtLink to="/admin/profesores">{{ $t("nav.profesores") }}</NuxtLink>
       </li>
     </ul>
-    <p v-else>{{ $t("home.placeholder") }}</p>
   </PageSection>
 </template>

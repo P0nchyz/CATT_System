@@ -14,14 +14,14 @@
     "register": "Registrarse",
     "registrations": "Solicitudes",
     "profesores": "Profesores",
+    "academias": "Academias",
     "sessions": "Sesiones",
     "username": "Usuario",
     "password": "Contraseña"
   },
   "home": {
     "title": "Sistema de gestión de Trabajos Terminales",
-    "welcome": "Bienvenido, {name}.",
-    "placeholder": "Aún no hay módulos disponibles."
+    "welcome": "Bienvenido, {name}."
   },
   "person": {
     "name": "Nombre(s)",
@@ -120,6 +120,31 @@
     "reset": "Restablecer contraseña",
     "revoke": "Revocar enlaces"
   },
+  "academias": {
+    "title": "Academias",
+    "create": "Nueva academia",
+    "createSubmit": "Crear academia",
+    "nombre": "Nombre",
+    "jefe": "Jefe de academia",
+    "jefeOptional": "Jefe de academia (opcional)",
+    "noJefe": "Sin jefe",
+    "miembros": "Miembros",
+    "noMembers": "Aún no hay miembros.",
+    "empty": "Aún no hay academias.",
+    "back": "Volver a academias",
+    "choose": "Elige un profesor",
+    "assignJefe": "Asignar jefe (se agrega como miembro)",
+    "assign": "Asignar",
+    "clearJefe": "Quitar jefe (sigue como miembro)",
+    "edit": "Editar academia",
+    "delete": "Eliminar academia",
+    "confirmDelete": "¿Eliminar la academia «{nombre}»? Se quitarán sus {count} miembros. No se puede deshacer.",
+    "addMember": "Agregar miembro",
+    "add": "Agregar",
+    "remove": "Quitar",
+    "jefeDisabledShort": "cuenta deshabilitada",
+    "jefeDisabled": "La cuenta del jefe está deshabilitada. Asigna otro jefe o quítalo."
+  },
   "errors": {
     "invalid_credentials": "Usuario o contraseña incorrectos.",
     "captcha_required": "Completa la verificación.",
@@ -130,7 +155,15 @@
     "not_found": "No encontrado.",
     "conflict": "Ya existe un registro con esos datos.",
     "validation_failed": "Revisa los campos marcados.",
-    "unavailable": "Sin conexión con el servidor."
+    "unavailable": "Sin conexión con el servidor.",
+    "detail": {
+      "profesor_not_found": "El profesor no existe.",
+      "not_jefe": "Solo el jefe de la academia puede administrar sus miembros.",
+      "already_jefe_elsewhere": "Ese profesor ya es jefe de otra academia.",
+      "already_member": "Ya es miembro de la academia.",
+      "not_member": "No es miembro de la academia.",
+      "is_jefe": "El jefe no puede salir de la academia; primero quítalo como jefe."
+    }
   },
   "error": {
     "notFound": "La página que buscas no existe.",

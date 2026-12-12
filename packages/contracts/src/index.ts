@@ -1,3 +1,4 @@
+export * from "./academias.js";
 export * from "./api-error.js";
 export * from "./auth.js";
 export * from "./chat.js";

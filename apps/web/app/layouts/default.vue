@@ -19,6 +19,9 @@ const isStaff = computed(() => user.value?.type === "personal_catt");
             </li>
           </template>
           <li>
+            <NuxtLink to="/academias">{{ $t("nav.academias") }}</NuxtLink>
+          </li>
+          <li>
             <NuxtLink to="/account/sessions">{{ $t("nav.sessions") }}</NuxtLink>
           </li>
           <li v-if="user?.type !== 'alumno'">
