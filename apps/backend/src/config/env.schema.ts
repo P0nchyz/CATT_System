@@ -47,6 +47,8 @@ export const envSchema = z
     SESSION_SECRET: z.string().min(32).optional(),
     /** Signs altcha challenges. Required in production; generate with `openssl rand -hex 32`. */
     ALTCHA_SECRET: z.string().min(32).optional(),
+    /** Demo only: lets personal_CATT move "today" to present period transitions. Never in production. */
+    DEMO_CLOCK: boolString.default(false),
     /** Captcha difficulty (PBKDF2 iterations the visitor's browser grinds through, ~1s at 50000). */
     ALTCHA_COST: z.coerce.number().int().min(100).default(1_000),
   })

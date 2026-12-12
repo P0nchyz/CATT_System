@@ -1,0 +1,180 @@
+<script setup lang="ts">
+import type { CalendarEvent, PeriodoDetail } from "@CATT_System/contracts";
+
+const route = useRoute();
+const api = useApi();
+const { t } = useI18n();
+const { user } = useAuth();
+const { pending, message, fieldErrors, run } = useSubmit();
+
+const id = String(route.params.id);
+const {
+  data: periodo,
+  error,
+  refresh,
+} = await useAsyncData(`periodo-${id}`, () => api<PeriodoDetail>(`/periodos/${id}`));
+if (error.value) throw createError({ statusCode: 404, fatal: true });
+
+const isStaff = computed(() => user.value?.type === "personal_catt");
+
+// Period dates
+const edit = reactive({ year: 0, term: 1 as 1 | 2, startsOn: "", endsOn: "" });
+const pick = (p: PeriodoDetail) => ({
+  year: p.year,
+  term: p.term as 1 | 2,
+  startsOn: p.startsOn,
+  endsOn: p.endsOn,
+});
+watchEffect(() => {
+  if (periodo.value) Object.assign(edit, pick(periodo.value));
+});
+
+async function savePeriodo() {
+  const res = await run(() => api(`/admin/periodos/${id}`, { method: "PUT", body: edit }));
+  if (res) await refresh();
+}
+
+async function removePeriodo() {
+  const count = periodo.value?.events.length ?? 0;
+  if (!confirm(t("calendar.confirmDelete", { label: periodo.value?.label, count }))) return;
+  await run(() => api(`/admin/periodos/${id}`, { method: "DELETE" }));
+  await navigateTo("/calendar");
+}
+
+// Events
+const blank = () => ({ title: "", description: "", startsOn: "", endsOn: "" });
+const eventForm = reactive(blank());
+const editing = ref<string | null>(null);
+
+function startEdit(e: CalendarEvent) {
+  editing.value = e.id;
+  Object.assign(eventForm, {
+    title: e.title,
+    description: e.description ?? "",
+    startsOn: e.startsOn,
+    endsOn: e.endsOn,
+  });
+}
+
+function resetEventForm() {
+  editing.value = null;
+  Object.assign(eventForm, blank());
+}
+
+async function saveEvent() {
+  const body = { ...eventForm, description: eventForm.description || undefined };
+  const res = await run(() =>
+    editing.value
+      ? api(`/admin/events/${editing.value}`, { method: "PUT", body })
+      : api(`/admin/periodos/${id}/events`, { method: "POST", body }),
+  );
+  if (res === undefined && message.value) return;
+  resetEventForm();
+  await refresh();
+}
+
+async function removeEvent(eventId: string) {
+  await run(() => api(`/admin/events/${eventId}`, { method: "DELETE" }));
+  await refresh();
+}
+</script>
+
+<template>
+  <PageSection v-if="periodo" :title="`${$t('calendar.period')} ${periodo.label}`">
+    <p>
+      {{ periodo.startsOn }} – {{ periodo.endsOn }} · {{ $t(`calendar.states.${periodo.state}`) }}
+    </p>
+    <p>
+      <NuxtLink to="/calendar">{{ $t("calendar.back") }}</NuxtLink>
+    </p>
+    <p v-if="message" role="alert">{{ message }}</p>
+
+    <h2>{{ $t("calendar.events") }}</h2>
+    <p v-if="!periodo.events.length">{{ $t("calendar.noEvents") }}</p>
+    <table v-else>
+      <thead>
+        <tr>
+          <th>{{ $t("calendar.eventTitle") }}</th>
+          <th>{{ $t("calendar.start") }}</th>
+          <th>{{ $t("calendar.end") }}</th>
+          <th v-if="isStaff" />
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="e in periodo.events" :key="e.id">
+          <td>
+            {{ e.title }}
+            <small v-if="e.description">{{ e.description }}</small>
+          </td>
+          <td>{{ e.startsOn }}</td>
+          <td>{{ e.endsOn }}</td>
+          <td v-if="isStaff">
+            <button type="button" @click="startEdit(e)">{{ $t("common.edit") }}</button>
+            <button type="button" @click="removeEvent(e.id)">{{ $t("common.delete") }}</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <template v-if="isStaff">
+      <h2>{{ editing ? $t("calendar.editEvent") : $t("calendar.addEvent") }}</h2>
+      <form @submit.prevent="saveEvent">
+        <FormField
+          v-slot="{ id: fid }"
+          :label="$t('calendar.eventTitle')"
+          :errors="fieldErrors.title"
+        >
+          <input :id="fid" v-model="eventForm.title" maxlength="150" required />
+        </FormField>
+        <FormField
+          v-slot="{ id: fid }"
+          :label="$t('calendar.description')"
+          :errors="fieldErrors.description"
+        >
+          <textarea :id="fid" v-model="eventForm.description" maxlength="1000" />
+        </FormField>
+        <FormField
+          v-slot="{ id: fid }"
+          :label="$t('calendar.start')"
+          :errors="fieldErrors.startsOn"
+        >
+          <input :id="fid" v-model="eventForm.startsOn" type="date" required />
+        </FormField>
+        <FormField v-slot="{ id: fid }" :label="$t('calendar.end')" :errors="fieldErrors.endsOn">
+          <input :id="fid" v-model="eventForm.endsOn" type="date" required />
+        </FormField>
+        <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
+        <button v-if="editing" type="button" @click="resetEventForm">
+          {{ $t("common.cancel") }}
+        </button>
+      </form>
+
+      <h2>{{ $t("calendar.editPeriod") }}</h2>
+      <form @submit.prevent="savePeriodo">
+        <FormField v-slot="{ id: fid }" :label="$t('calendar.year')" :errors="fieldErrors.year">
+          <input :id="fid" v-model.number="edit.year" type="number" required />
+        </FormField>
+        <FormField v-slot="{ id: fid }" :label="$t('calendar.term')" :errors="fieldErrors.term">
+          <select :id="fid" v-model.number="edit.term">
+            <option :value="1">1</option>
+            <option :value="2">2</option>
+          </select>
+        </FormField>
+        <FormField
+          v-slot="{ id: fid }"
+          :label="$t('calendar.start')"
+          :errors="fieldErrors.startsOn"
+        >
+          <input :id="fid" v-model="edit.startsOn" type="date" required />
+        </FormField>
+        <FormField v-slot="{ id: fid }" :label="$t('calendar.end')" :errors="fieldErrors.endsOn">
+          <input :id="fid" v-model="edit.endsOn" type="date" required />
+        </FormField>
+        <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
+        <button type="button" :disabled="pending" @click="removePeriodo">
+          {{ $t("common.delete") }}
+        </button>
+      </form>
+    </template>
+  </PageSection>
+</template>

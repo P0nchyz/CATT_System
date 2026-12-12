@@ -2,6 +2,10 @@
 const { user, logout } = useAuth();
 const usable = computed(() => user.value && !restrictedPath(user.value));
 const isStaff = computed(() => user.value?.type === "personal_catt");
+const { clock, refresh: refreshClock } = useClock();
+// Per page load and on login/logout; the clock page refreshes it after changes.
+await callOnce("clock", refreshClock);
+watch(() => user.value?.id, refreshClock);
 </script>
 
 <template>
@@ -20,6 +24,12 @@ const isStaff = computed(() => user.value?.type === "personal_catt");
           </template>
           <li>
             <NuxtLink to="/academias">{{ $t("nav.academias") }}</NuxtLink>
+          </li>
+          <li>
+            <NuxtLink to="/calendar">{{ $t("nav.calendar") }}</NuxtLink>
+          </li>
+          <li v-if="isStaff && clock?.demoEnabled">
+            <NuxtLink to="/admin/clock">{{ $t("nav.clock") }}</NuxtLink>
           </li>
           <li>
             <NuxtLink to="/account/sessions">{{ $t("nav.sessions") }}</NuxtLink>
@@ -42,6 +52,13 @@ const isStaff = computed(() => user.value?.type === "personal_catt");
         </template>
       </nav>
     </header>
+    <p
+      v-if="clock?.simulated"
+      role="status"
+      class="border-b border-slate-300 px-4 py-1 text-center"
+    >
+      {{ $t("clock.banner", { date: clock.today }) }}
+    </p>
     <main class="mx-auto max-w-5xl px-4 py-8">
       <slot />
     </main>

@@ -259,6 +259,51 @@ model AcademiaMiembro {
   @@map("academia_miembros")
 }
 
+/// Academic period "2026/1": two per year. Non-overlap is enforced by an exclusion constraint
+/// (see the migration), which Prisma cannot express. Dates are calendar days (inclusive end)
+/// in the institution's time zone.
+model Periodo {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  year      Int
+  /// 1 or 2 (CHECK in the migration).
+  term      Int
+  startsOn  DateTime @map("starts_on") @db.Date
+  endsOn    DateTime @map("ends_on") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  events CalendarEvent[]
+
+  @@unique([year, term])
+  @@map("periodos")
+}
+
+/// Informative calendar entry, visible to everyone, inside one period.
+model CalendarEvent {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  periodoId   String   @map("periodo_id") @db.Uuid
+  title       String
+  description String?
+  startsOn    DateTime @map("starts_on") @db.Date
+  endsOn      DateTime @map("ends_on") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  periodo Periodo @relation(fields: [periodoId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([periodoId, startsOn])
+  @@map("calendar_events")
+}
+
+/// Demo only: while a row exists, "today" for business rules is this date. At most one row.
+model SimulatedClock {
+  id        Int      @id @default(1)
+  today     DateTime @db.Date
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("simulated_clock")
+}
+
 model Protocolo {
   id String @id @default(uuid(7)) @db.Uuid
 

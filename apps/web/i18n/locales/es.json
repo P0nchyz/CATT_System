@@ -1,12 +1,16 @@
 {
-  "app": { "name": "CATT" },
+  "app": {
+    "name": "CATT"
+  },
   "common": {
     "save": "Guardar",
     "cancel": "Cancelar",
     "confirm": "Confirmar",
     "loading": "Cargando...",
     "yes": "Sí",
-    "no": "No"
+    "no": "No",
+    "edit": "Editar",
+    "delete": "Eliminar"
   },
   "nav": {
     "login": "Iniciar sesión",
@@ -17,7 +21,9 @@
     "academias": "Academias",
     "sessions": "Sesiones",
     "username": "Usuario",
-    "password": "Contraseña"
+    "password": "Contraseña",
+    "calendar": "Calendario",
+    "clock": "Reloj de demo"
   },
   "home": {
     "title": "Sistema de gestión de Trabajos Terminales",
@@ -115,7 +121,11 @@
     "list": "Lista",
     "name": "Nombre",
     "status": "Estado",
-    "statuses": { "invited": "Invitado", "active": "Activo", "disabled": "Deshabilitado" },
+    "statuses": {
+      "invited": "Invitado",
+      "active": "Activo",
+      "disabled": "Deshabilitado"
+    },
     "newInvite": "Nueva invitación",
     "reset": "Restablecer contraseña",
     "revoke": "Revocar enlaces"
@@ -169,5 +179,49 @@
     "notFound": "La página que buscas no existe.",
     "generic": "Ocurrió un error inesperado.",
     "back": "Volver al inicio"
+  },
+  "calendar": {
+    "title": "Calendario académico",
+    "current": "Periodo actual",
+    "noCurrent": "No hay un periodo en curso.",
+    "next": "Siguiente periodo",
+    "startsOn": "inicia el {date}",
+    "periods": "Periodos",
+    "empty": "Aún no hay periodos.",
+    "period": "Periodo",
+    "start": "Inicio",
+    "end": "Fin",
+    "state": "Estado",
+    "states": {
+      "past": "Terminado",
+      "current": "En curso",
+      "future": "Próximo"
+    },
+    "create": "Nuevo periodo",
+    "createSubmit": "Crear periodo",
+    "year": "Año",
+    "term": "Semestre",
+    "editPeriod": "Editar periodo",
+    "back": "Volver al calendario",
+    "confirmDelete": "¿Eliminar el periodo {label} y sus {count} evento(s)? No se puede deshacer.",
+    "events": "Eventos",
+    "noEvents": "Sin eventos.",
+    "eventTitle": "Título",
+    "description": "Descripción (opcional)",
+    "addEvent": "Nuevo evento",
+    "editEvent": "Editar evento"
+  },
+  "clock": {
+    "title": "Reloj de demostración",
+    "disabled": "El reloj de demostración está desactivado en este entorno (DEMO_CLOCK).",
+    "today": "Hoy para el sistema",
+    "simulated": "simulado",
+    "date": "Fecha simulada",
+    "set": "Fijar fecha",
+    "reset": "Volver a la fecha real",
+    "jump": "Saltos rápidos",
+    "endOf": "Último día de {label}",
+    "startOf": "Primer día de {label}",
+    "banner": "Fecha simulada: {date}. Solo afecta al calendario, no a las sesiones."
   }
 }

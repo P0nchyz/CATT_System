@@ -16,6 +16,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: TEST_DATABASE_URL,
       LOG_LEVEL: "silent",
+      DEMO_CLOCK: "true",
       ALTCHA_COST: "100", // keep captcha solving instant in tests
       S3_ENDPOINT: "http://localhost:8334",
       S3_BUCKET: "catt-test",

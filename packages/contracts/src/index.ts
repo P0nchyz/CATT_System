@@ -1,5 +1,6 @@
 export * from "./academias.js";
 export * from "./api-error.js";
+export * from "./calendar.js";
 export * from "./auth.js";
 export * from "./chat.js";
 export * from "./identity.js";
