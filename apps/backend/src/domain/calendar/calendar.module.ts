@@ -9,5 +9,6 @@ import { CalendarService } from "./calendar.service.js";
   imports: [AuditModule, ClockModule],
   controllers: [CalendarController, AdminCalendarController],
   providers: [CalendarService],
+  exports: [CalendarService],
 })
 export class CalendarModule {}

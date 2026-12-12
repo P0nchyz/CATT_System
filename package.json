@@ -31,6 +31,7 @@
     "infra:reset": "docker compose down -v",
     "db:generate": "pnpm --filter @CATT_System/backend exec prisma generate",
     "db:migrate": "pnpm --filter @CATT_System/backend exec prisma migrate dev",
+    "db:seed": "pnpm --filter @CATT_System/backend seed",
     "db:studio": "pnpm --filter @CATT_System/backend exec prisma studio"
   },
   "devDependencies": {

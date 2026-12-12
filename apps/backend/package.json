@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:cov": "vitest run --coverage",
-    "cli": "nest build && node dist/cli.js"
+    "cli": "nest build && node dist/cli.js",
+    "seed": "nest build && node dist/seed.js"
   },
   "dependencies": {
     "@CATT_System/config": "workspace:*",

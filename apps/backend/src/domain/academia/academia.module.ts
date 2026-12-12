@@ -9,5 +9,6 @@ import { AdminAcademiasController } from "./admin-academias.controller.js";
   imports: [AuditModule, IdentityModule],
   controllers: [AcademiasController, AdminAcademiasController],
   providers: [AcademiaService],
+  exports: [AcademiaService],
 })
 export class AcademiaModule {}

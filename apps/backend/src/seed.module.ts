@@ -1,0 +1,23 @@
+import { Module } from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import { envSchema } from "./config/env.schema.js";
+import { AcademiaModule } from "./domain/academia/index.js";
+import { CalendarModule } from "./domain/calendar/index.js";
+import { IdentityModule } from "./domain/identity/index.js";
+import { PrismaModule } from "./prisma/prisma.module.js";
+
+/** Minimal graph for the seed: the domain services, no HTTP server, queue or storage. */
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validationSchema: envSchema,
+      envFilePath: ["../../.env"],
+    }),
+    PrismaModule,
+    IdentityModule,
+    AcademiaModule,
+    CalendarModule,
+  ],
+})
+export class SeedModule {}
