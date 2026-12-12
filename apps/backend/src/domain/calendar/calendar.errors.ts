@@ -7,6 +7,8 @@ export const CALENDAR_ERROR_CODES = [
   "overlap",
   "events_outside_period",
   "event_outside_period",
+  "registration_exists",
+  "limits_required",
 ] as const;
 export type CalendarErrorCode = (typeof CALENDAR_ERROR_CODES)[number];
 
@@ -17,6 +19,8 @@ const STATUS: Record<CalendarErrorCode, [number, "not_found" | "conflict" | "bad
   overlap: [409, "conflict"],
   events_outside_period: [409, "conflict"],
   event_outside_period: [400, "bad_request"],
+  registration_exists: [409, "conflict"],
+  limits_required: [400, "bad_request"],
 };
 
 /** Business-rule violation. `detail` on the HTTP error carries the code for the client. */

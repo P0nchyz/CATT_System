@@ -18,6 +18,8 @@ const form = reactive({
   term: 1 as 1 | 2,
   startsOn: "",
   endsOn: "",
+  maxDirectoresPorProfesor: undefined as number | undefined,
+  maxSinodalesPorProfesor: undefined as number | undefined,
 });
 
 async function create() {
@@ -86,6 +88,21 @@ async function create() {
         </FormField>
         <FormField v-slot="{ id }" :label="$t('calendar.end')" :errors="fieldErrors.endsOn">
           <input :id="id" v-model="form.endsOn" type="date" required />
+        </FormField>
+        <FormField
+          v-slot="{ id }"
+          :label="$t('calendar.maxDirectores')"
+          :hint="$t('calendar.limitsHint')"
+          :errors="fieldErrors.maxDirectoresPorProfesor"
+        >
+          <input :id="id" v-model.number="form.maxDirectoresPorProfesor" type="number" min="0" />
+        </FormField>
+        <FormField
+          v-slot="{ id }"
+          :label="$t('calendar.maxSinodales')"
+          :errors="fieldErrors.maxSinodalesPorProfesor"
+        >
+          <input :id="id" v-model.number="form.maxSinodalesPorProfesor" type="number" min="0" />
         </FormField>
         <p v-if="message" role="alert">{{ message }}</p>
         <button type="submit" :disabled="pending">{{ $t("calendar.createSubmit") }}</button>

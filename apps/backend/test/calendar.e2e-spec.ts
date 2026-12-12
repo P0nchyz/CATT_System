@@ -11,8 +11,9 @@ import { PrismaService } from "../src/prisma/prisma.service.js";
 const PASS = "purple turtle sandwich";
 const NO_ID = "0198f0a2-0000-7000-8000-000000000000";
 
-const P1 = { year: 2026, term: 1, startsOn: "2026-01-19", endsOn: "2026-06-12" };
-const P2 = { year: 2026, term: 2, startsOn: "2026-08-10", endsOn: "2026-12-04" };
+const LIMITS = { maxDirectoresPorProfesor: 5, maxSinodalesPorProfesor: 3 };
+const P1 = { year: 2026, term: 1, startsOn: "2026-01-19", endsOn: "2026-06-12", ...LIMITS };
+const P2 = { year: 2026, term: 2, startsOn: "2026-08-10", endsOn: "2026-12-04", ...LIMITS };
 
 describe("Academic calendar (e2e)", () => {
   let app: INestApplication<App>;
@@ -104,6 +105,41 @@ describe("Academic calendar (e2e)", () => {
       const list = await admin.get("/api/periodos");
       expect(list.body.items.map((p: { label: string }) => p.label)).toEqual(["2026/1", "2026/2"]);
       expect(await actions()).toContain("periodo.created");
+    });
+
+    it("a new period copies the latest period's limits; the first one must set them", async () => {
+      const admin = await asAdmin();
+      const { maxDirectoresPorProfesor: _a, maxSinodalesPorProfesor: _b, ...bare1 } = P1;
+      const first = await admin.post("/api/admin/periodos", bare1);
+      expect(first.status).toBe(400);
+      expect(first.body.detail).toBe("limits_required");
+
+      await create(admin, { ...P1, maxDirectoresPorProfesor: 4, maxSinodalesPorProfesor: 6 });
+      const { maxDirectoresPorProfesor: _c, maxSinodalesPorProfesor: _d, ...bare2 } = P2;
+      const copied = await admin.post("/api/admin/periodos", bare2);
+      expect(copied.status).toBe(201);
+      expect(copied.body).toMatchObject({
+        maxDirectoresPorProfesor: 4,
+        maxSinodalesPorProfesor: 6,
+      });
+
+      const changed = await admin.put(`/api/admin/periodos/${copied.body.id}`, {
+        ...bare2,
+        maxSinodalesPorProfesor: 2,
+      });
+      expect(changed.body).toMatchObject({
+        maxDirectoresPorProfesor: 4,
+        maxSinodalesPorProfesor: 2,
+      });
+      expect(
+        (
+          await admin.post("/api/admin/periodos", {
+            ...P1,
+            year: 2027,
+            maxDirectoresPorProfesor: -1,
+          })
+        ).status,
+      ).toBe(400);
     });
 
     it("rejects bad input and a repeated year/term", async () => {
@@ -323,6 +359,35 @@ describe("Academic calendar (e2e)", () => {
           "calendar_event.deleted",
         ]),
       );
+    });
+
+    it("kinds: informational by default, one registration window per period, any holidays", async () => {
+      const admin = await asAdmin();
+      const p = await create(admin);
+      const add = (body: object) => admin.post(`/api/admin/periodos/${p.id}/events`, body);
+
+      expect((await add(EVENT)).body.events[0].kind).toBe("informational");
+      expect((await add({ ...EVENT, kind: "holiday" })).status).toBe(201);
+      expect((await add({ ...EVENT, kind: "holiday" })).status).toBe(201);
+      expect((await add({ ...EVENT, kind: "weekend" })).status).toBe(400);
+
+      const window = await add({ ...EVENT, kind: "registration" });
+      expect(window.status).toBe(201);
+      const second = await add({ ...EVENT, kind: "registration" });
+      expect(second.status).toBe(409);
+      expect(second.body.detail).toBe("registration_exists");
+
+      // Turning another event into a second window is refused too; the window itself can be edited.
+      const other = window.body.events.find((e: { kind: string }) => e.kind === "informational");
+      const clash = await admin.put(`/api/admin/events/${other.id}`, {
+        ...EVENT,
+        kind: "registration",
+      });
+      expect(clash.status).toBe(409);
+      const win = window.body.events.find((e: { kind: string }) => e.kind === "registration");
+      expect(
+        (await admin.put(`/api/admin/events/${win.id}`, { ...EVENT, kind: "registration" })).status,
+      ).toBe(204);
     });
 
     it("keeps events inside their period", async () => {

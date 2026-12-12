@@ -17,12 +17,17 @@ export const PERIODO_TERMS = [1, 2] as const;
 /** Label of a period, e.g. `2026/1`. */
 export const periodoLabel = (year: number, term: number) => `${year}/${term}`;
 
+const limitSchema = z.number().int().min(0).max(100);
+
 export const periodoInputSchema = z
   .object({
     year: z.number().int().min(2000).max(2200),
     term: z.union([z.literal(1), z.literal(2)]),
     startsOn: isoDateSchema,
     endsOn: isoDateSchema,
+    /** Max protocolos one profesor can direct / evaluate. A new period copies the previous one's; the very first must set them. */
+    maxDirectoresPorProfesor: limitSchema.optional(),
+    maxSinodalesPorProfesor: limitSchema.optional(),
   })
   .refine(dateRange, RANGE_MESSAGE);
 export type PeriodoInput = z.infer<typeof periodoInputSchema>;
@@ -36,6 +41,8 @@ export const periodoSchema = z.object({
   term: z.number().int(),
   startsOn: isoDateSchema,
   endsOn: isoDateSchema,
+  maxDirectoresPorProfesor: z.number().int(),
+  maxSinodalesPorProfesor: z.number().int(),
   /** Relative to the system's "today" (which may be simulated). */
   state: z.enum(PERIODO_STATES),
 });
@@ -52,21 +59,30 @@ export const currentPeriodoSchema = z.object({
 });
 export type CurrentPeriodo = z.infer<typeof currentPeriodoSchema>;
 
+/**
+ * `registration`: the window in which protocolos can be submitted (at most one per period).
+ * `holiday`: a day that does not count as a working day.
+ */
+export const CALENDAR_EVENT_KINDS = ["informational", "registration", "holiday"] as const;
+export type CalendarEventKind = (typeof CALENDAR_EVENT_KINDS)[number];
+
 export const calendarEventInputSchema = z
   .object({
     title: z.string().trim().min(1).max(150),
     description: z.string().trim().max(1000).optional(),
+    kind: z.enum(CALENDAR_EVENT_KINDS).default("informational"),
     startsOn: isoDateSchema,
     endsOn: isoDateSchema,
   })
   .refine(dateRange, RANGE_MESSAGE);
-export type CalendarEventInput = z.infer<typeof calendarEventInputSchema>;
+export type CalendarEventInput = z.input<typeof calendarEventInputSchema>;
 
 export const calendarEventSchema = z.object({
   id: z.string(),
   periodoId: z.string(),
   title: z.string(),
   description: z.string().nullable(),
+  kind: z.enum(CALENDAR_EVENT_KINDS),
   startsOn: isoDateSchema,
   endsOn: isoDateSchema,
 });

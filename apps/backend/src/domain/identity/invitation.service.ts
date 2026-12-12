@@ -10,8 +10,9 @@ import type { Actor } from "./identity.service.js";
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Types that get links: new profesores (invite) and, for resets, alumnos and profesores. */
-const RESETTABLE: readonly UserType[] = ["ALUMNO", "PROFESOR"];
+/** Types that get links: new profesores and externos (invite) and, for resets, everyone with an account. */
+const RESETTABLE: readonly UserType[] = ["ALUMNO", "PROFESOR", "DIRECTOR_EXTERNO"];
+const INVITABLE: readonly UserType[] = ["PROFESOR", "DIRECTOR_EXTERNO"];
 
 export interface IssuedInvitation {
   id: string;
@@ -48,8 +49,11 @@ export class InvitationService {
       if (!user || user.deletedAt) throw new IdentityError("not_found", "Usuario no encontrado");
 
       if (purpose === "INVITE") {
-        if (user.type !== "PROFESOR") {
-          throw new IdentityError("wrong_user_type", "Solo los profesores se invitan");
+        if (!INVITABLE.includes(user.type)) {
+          throw new IdentityError(
+            "wrong_user_type",
+            "Solo los profesores y directores externos se invitan",
+          );
         }
         if (user.account) {
           throw new IdentityError("invalid_transition", "El usuario ya tiene una cuenta");

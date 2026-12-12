@@ -6,7 +6,9 @@ import { AppService } from "./app.service.js";
 import { AcademiaModule } from "./domain/academia/index.js";
 import { AdminModule } from "./domain/admin/index.js";
 import { CalendarModule } from "./domain/calendar/index.js";
+import { ArchivoModule } from "./domain/archivo/index.js";
 import { AuthModule } from "./domain/auth/index.js";
+import { ProtocoloModule } from "./domain/protocolo/index.js";
 import { RegistrationModule } from "./domain/registration/index.js";
 import { PrismaModule } from "./prisma/prisma.module.js";
 import { AuditModule } from "./shared/audit/index.js";
@@ -33,7 +35,9 @@ import { QueueModule } from "./shared/event-bus/index.js";
     RegistrationModule,
     AdminModule,
     AcademiaModule,
+    ArchivoModule,
     CalendarModule,
+    ProtocoloModule,
     StorageModule,
     HealthModule,
     QueueModule.register("api"),

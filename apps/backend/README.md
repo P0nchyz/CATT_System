@@ -16,7 +16,7 @@ pnpm dev            # contracts (watch) + API + web
 | CLI     | `pnpm --filter @CATT_System/backend cli help` | none                          |
 | Seed    | `pnpm db:seed`                                | none (sample data, dev only)  |
 
-The seed creates sample accounts (one password for all, printed at the end), academias and
+The seed creates sample accounts (one password for all, printed at the end), academias, a protocolo draft and
 periods through the domain services. It refuses to run twice and with `NODE_ENV=production`
 (set `ALLOW_SEED=true` to run it against the local compose stack).
 

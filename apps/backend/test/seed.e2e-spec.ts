@@ -9,6 +9,7 @@ import { AcademiaService } from "../src/domain/academia/index.js";
 import { CalendarService } from "../src/domain/calendar/index.js";
 import { IdentityService, InvitationService } from "../src/domain/identity/index.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
+import { ProtocoloService } from "../src/domain/protocolo/index.js";
 import { AlreadySeededError, runSeed, SEED_ADMIN, SEED_PASSWORD } from "../src/seed.run.js";
 
 describe("Seed (e2e)", () => {
@@ -23,6 +24,7 @@ describe("Seed (e2e)", () => {
       invitations: app.get(InvitationService),
       academias: app.get(AcademiaService),
       calendar: app.get(CalendarService),
+      protocolos: app.get(ProtocoloService),
       year: 2026,
       out: (l) => lines.push(l),
     });
@@ -62,7 +64,15 @@ describe("Seed (e2e)", () => {
       expect(a.miembros.map((m) => m.profesorId)).toContain(a.jefeId);
     }
     expect(await prisma.periodo.count()).toBe(4);
-    expect(await prisma.calendarEvent.count()).toBe(12);
+    expect(await prisma.calendarEvent.count()).toBe(18);
+
+    // One draft: two members, one pending invitation.
+    const draft = await prisma.protocolo.findFirstOrThrow({
+      include: { miembros: true, invitaciones: true },
+    });
+    expect(draft.state).toBe("DRAFT");
+    expect(draft.miembros).toHaveLength(2);
+    expect(draft.invitaciones).toHaveLength(1);
 
     // A profesor still waiting for an invitation, whose link works.
     expect(lines.join("\n")).toContain("/invitation#");

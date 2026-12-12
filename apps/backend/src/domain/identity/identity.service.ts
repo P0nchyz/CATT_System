@@ -106,6 +106,48 @@ export class IdentityService {
     });
   }
 
+  /**
+   * A director_externo without an account, inside the caller's transaction (the protocolo
+   * review approves a request and links the director atomically). Like a profesor they get
+   * an account by accepting an invitation. Contact data is copied into the user's primary rows.
+   */
+  async createDirectorExternoIn(
+    tx: Prisma.TransactionClient,
+    actor: Actor,
+    input: {
+      name: string;
+      lastName: string;
+      secondLastName?: string | null;
+      email: string;
+      phone: string;
+      cedula: string;
+      cvId: string;
+      cedulaFileId: string;
+    },
+  ) {
+    const user = await tx.user.create({
+      data: {
+        name: input.name,
+        lastName: input.lastName,
+        secondLastName: input.secondLastName ?? null,
+        type: "DIRECTOR_EXTERNO",
+        directorExterno: {
+          create: { cedula: input.cedula, cvId: input.cvId, cedulaFileId: input.cedulaFileId },
+        },
+        emails: { create: { email: input.email, isPrimary: true, label: "Principal" } },
+        phones: { create: { phone: input.phone, isPrimary: true, label: "Principal" } },
+      },
+    });
+    await this.audit.record(tx, {
+      actorId: actor,
+      action: "user.created",
+      entityType: "user",
+      entityId: user.id,
+      metadata: { type: "DIRECTOR_EXTERNO" },
+    });
+    return user;
+  }
+
   /** Public self-registration. Pending until a personal_CATT reviews it. */
   async registerAlumno(raw: RegisterAlumnoInput) {
     const input = parse(registerAlumnoSchema, raw);

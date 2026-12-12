@@ -1,3 +1,4 @@
+import { ProtocoloError, ProtocoloService } from "./domain/protocolo/index.js";
 import {
   IdentityError,
   type IdentityService,
@@ -16,6 +17,7 @@ export interface SeedDeps {
   invitations: InvitationService;
   academias: AcademiaService;
   calendar: CalendarService;
+  protocolos: ProtocoloService;
   /** Defaults to the current year; periods are laid out around it. */
   year?: number;
   out: (line: string) => void;
@@ -62,18 +64,21 @@ const TERMS = {
     startsOn: "01-19",
     endsOn: "06-12",
     events: [
-      ["Inicio de clases", "01-19", "01-19"],
-      ["Registro de protocolos", "02-16", "02-27"],
-      ["Entrega final", "06-01", "06-05"],
+      ["Inicio de clases", "01-19", "01-19", "informational"],
+      ["Registro de protocolos", "02-16", "02-27", "registration"],
+      ["Suspensión de labores", "03-16", "03-16", "holiday"],
+      ["Semana Santa", "03-30", "04-03", "holiday"],
+      ["Entrega final", "06-01", "06-05", "informational"],
     ],
   },
   2: {
     startsOn: "08-10",
     endsOn: "12-04",
     events: [
-      ["Inicio de clases", "08-10", "08-10"],
-      ["Registro de protocolos", "09-07", "09-18"],
-      ["Entrega final", "11-23", "11-27"],
+      ["Inicio de clases", "08-10", "08-10", "informational"],
+      ["Registro de protocolos", "09-07", "09-18", "registration"],
+      ["Día de muertos", "11-02", "11-02", "holiday"],
+      ["Entrega final", "11-23", "11-27", "informational"],
     ],
   },
 } as const;
@@ -83,7 +88,7 @@ const TERMS = {
  * and audit entry applies exactly as in real use. Not idempotent: it refuses to run twice.
  */
 export async function runSeed(deps: SeedDeps) {
-  const { identity, invitations, academias, calendar, out } = deps;
+  const { identity, invitations, academias, calendar, protocolos, out } = deps;
   const year = deps.year ?? new Date().getFullYear();
 
   const seeded = await identity.findPersonalCattByUsername(SEED_ADMIN).then(
@@ -158,8 +163,11 @@ export async function runSeed(deps: SeedDeps) {
       phone: `55${a.boleta.slice(2)}`,
       password: SEED_PASSWORD,
     });
+  const alumnoIds: Record<string, string> = {};
   for (const a of ACTIVE_ALUMNOS) {
-    await identity.approveAlumno(SEED_ACTOR, (await alumno(a)).id);
+    const { id } = await alumno(a);
+    await identity.approveAlumno(SEED_ACTOR, id);
+    alumnoIds[a.boleta] = id;
     accounts.push(["alumno", a.boleta, `${a.name} ${a.lastName}`]);
   }
   for (const a of PENDING_ALUMNOS) {
@@ -181,6 +189,7 @@ export async function runSeed(deps: SeedDeps) {
     [year, 2],
     [year + 1, 1],
   ];
+  let first = true;
   for (const [y, term] of periods) {
     const t = TERMS[term];
     const id = await calendar.create(SEED_ACTOR, {
@@ -188,14 +197,36 @@ export async function runSeed(deps: SeedDeps) {
       term,
       startsOn: `${y}-${t.startsOn}`,
       endsOn: `${y}-${t.endsOn}`,
+      // First period sets them; the next ones copy (see CalendarService).
+      ...(first && { maxDirectoresPorProfesor: 5, maxSinodalesPorProfesor: 5 }),
     });
-    for (const [title, from, to] of t.events) {
+    first = false;
+    for (const [title, from, to, kind] of t.events) {
       await calendar.addEvent(SEED_ACTOR, id, {
         title,
+        kind,
         startsOn: `${y}-${from}`,
         endsOn: `${y}-${to}`,
       });
     }
+  }
+
+  // A draft with two members, one invitation pending and a director when a period is current
+  // (no formato: the seed does not touch file storage).
+  const [ana, diego, valeria] = ACTIVE_ALUMNOS.map((a) => alumnoIds[a.boleta]!);
+  const draftId = await protocolos.create(ana!, {
+    title: "Sistema de riego automatizado",
+    description: "Riego con sensores de humedad y control remoto.",
+  });
+  await protocolos.invite(ana!, draftId, diego!);
+  await protocolos.acceptInvitation(diego!, draftId);
+  await protocolos.invite(ana!, draftId, valeria!);
+  try {
+    await protocolos.setDirectores(ana!, draftId, [
+      { type: "profesor", userId: profId["prof.torres"]! },
+    ]);
+  } catch (error) {
+    if (!(error instanceof ProtocoloError)) throw error; // no period today: left without director
   }
 
   out("Datos de ejemplo creados.");

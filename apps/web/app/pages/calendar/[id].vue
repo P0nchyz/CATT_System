@@ -18,12 +18,21 @@ if (error.value) throw createError({ statusCode: 404, fatal: true });
 const isStaff = computed(() => user.value?.type === "personal_catt");
 
 // Period dates
-const edit = reactive({ year: 0, term: 1 as 1 | 2, startsOn: "", endsOn: "" });
+const edit = reactive({
+  year: 0,
+  term: 1 as 1 | 2,
+  startsOn: "",
+  endsOn: "",
+  maxDirectoresPorProfesor: 0,
+  maxSinodalesPorProfesor: 0,
+});
 const pick = (p: PeriodoDetail) => ({
   year: p.year,
   term: p.term as 1 | 2,
   startsOn: p.startsOn,
   endsOn: p.endsOn,
+  maxDirectoresPorProfesor: p.maxDirectoresPorProfesor,
+  maxSinodalesPorProfesor: p.maxSinodalesPorProfesor,
 });
 watchEffect(() => {
   if (periodo.value) Object.assign(edit, pick(periodo.value));
@@ -42,7 +51,13 @@ async function removePeriodo() {
 }
 
 // Events
-const blank = () => ({ title: "", description: "", startsOn: "", endsOn: "" });
+const blank = () => ({
+  title: "",
+  description: "",
+  kind: "informational" as CalendarEvent["kind"],
+  startsOn: "",
+  endsOn: "",
+});
 const eventForm = reactive(blank());
 const editing = ref<string | null>(null);
 
@@ -51,6 +66,7 @@ function startEdit(e: CalendarEvent) {
   Object.assign(eventForm, {
     title: e.title,
     description: e.description ?? "",
+    kind: e.kind,
     startsOn: e.startsOn,
     endsOn: e.endsOn,
   });
@@ -85,6 +101,10 @@ async function removeEvent(eventId: string) {
       {{ periodo.startsOn }} – {{ periodo.endsOn }} · {{ $t(`calendar.states.${periodo.state}`) }}
     </p>
     <p>
+      {{ $t("calendar.maxDirectores") }}: {{ periodo.maxDirectoresPorProfesor }} ·
+      {{ $t("calendar.maxSinodales") }}: {{ periodo.maxSinodalesPorProfesor }}
+    </p>
+    <p>
       <NuxtLink to="/calendar">{{ $t("calendar.back") }}</NuxtLink>
     </p>
     <p v-if="message" role="alert">{{ message }}</p>
@@ -95,6 +115,7 @@ async function removeEvent(eventId: string) {
       <thead>
         <tr>
           <th>{{ $t("calendar.eventTitle") }}</th>
+          <th>{{ $t("calendar.kind") }}</th>
           <th>{{ $t("calendar.start") }}</th>
           <th>{{ $t("calendar.end") }}</th>
           <th v-if="isStaff" />
@@ -106,6 +127,7 @@ async function removeEvent(eventId: string) {
             {{ e.title }}
             <small v-if="e.description">{{ e.description }}</small>
           </td>
+          <td>{{ $t(`calendar.kinds.${e.kind}`) }}</td>
           <td>{{ e.startsOn }}</td>
           <td>{{ e.endsOn }}</td>
           <td v-if="isStaff">
@@ -132,6 +154,13 @@ async function removeEvent(eventId: string) {
           :errors="fieldErrors.description"
         >
           <textarea :id="fid" v-model="eventForm.description" maxlength="1000" />
+        </FormField>
+        <FormField v-slot="{ id: fid }" :label="$t('calendar.kind')" :errors="fieldErrors.kind">
+          <select :id="fid" v-model="eventForm.kind">
+            <option v-for="k in ['informational', 'registration', 'holiday']" :key="k" :value="k">
+              {{ $t(`calendar.kinds.${k}`) }}
+            </option>
+          </select>
         </FormField>
         <FormField
           v-slot="{ id: fid }"
@@ -169,6 +198,20 @@ async function removeEvent(eventId: string) {
         </FormField>
         <FormField v-slot="{ id: fid }" :label="$t('calendar.end')" :errors="fieldErrors.endsOn">
           <input :id="fid" v-model="edit.endsOn" type="date" required />
+        </FormField>
+        <FormField
+          v-slot="{ id: fid }"
+          :label="$t('calendar.maxDirectores')"
+          :errors="fieldErrors.maxDirectoresPorProfesor"
+        >
+          <input :id="fid" v-model.number="edit.maxDirectoresPorProfesor" type="number" min="0" />
+        </FormField>
+        <FormField
+          v-slot="{ id: fid }"
+          :label="$t('calendar.maxSinodales')"
+          :errors="fieldErrors.maxSinodalesPorProfesor"
+        >
+          <input :id="fid" v-model.number="edit.maxSinodalesPorProfesor" type="number" min="0" />
         </FormField>
         <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
         <button type="button" :disabled="pending" @click="removePeriodo">

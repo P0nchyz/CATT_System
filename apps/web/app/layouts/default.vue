@@ -22,6 +22,15 @@ watch(() => user.value?.id, refreshClock);
               <NuxtLink to="/admin/profesores">{{ $t("nav.profesores") }}</NuxtLink>
             </li>
           </template>
+          <li v-if="user?.type === 'alumno'">
+            <NuxtLink to="/protocolo">{{ $t("nav.protocolo") }}</NuxtLink>
+          </li>
+          <li v-if="user?.type === 'profesor'">
+            <NuxtLink to="/sinodales">{{ $t("nav.sinodales") }}</NuxtLink>
+          </li>
+          <li v-if="user?.type === 'profesor' || user?.type === 'director_externo' || isStaff">
+            <NuxtLink to="/protocolos">{{ $t("nav.protocolos") }}</NuxtLink>
+          </li>
           <li>
             <NuxtLink to="/academias">{{ $t("nav.academias") }}</NuxtLink>
           </li>

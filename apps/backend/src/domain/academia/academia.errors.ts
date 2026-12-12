@@ -8,6 +8,7 @@ export const ACADEMIA_ERROR_CODES = [
   "already_member",
   "not_member",
   "is_jefe",
+  "in_use",
 ] as const;
 export type AcademiaErrorCode = (typeof ACADEMIA_ERROR_CODES)[number];
 
@@ -19,6 +20,7 @@ const STATUS: Record<AcademiaErrorCode, [number, "not_found" | "conflict" | "for
   already_member: [409, "conflict"],
   not_member: [404, "not_found"],
   is_jefe: [409, "conflict"],
+  in_use: [409, "conflict"],
 };
 
 /** Business-rule violation. `detail` on the HTTP error carries the code for the client. */

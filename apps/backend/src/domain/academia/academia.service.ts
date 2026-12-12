@@ -128,6 +128,9 @@ export class AcademiaService {
     await this.prisma.$transaction(async (tx) => {
       const academia = await lock(tx, id);
       const miembros = await tx.academiaMiembro.count({ where: { academiaId: id } });
+      if ((await tx.sinodalSlot.count({ where: { academiaId: id } })) > 0) {
+        throw new AcademiaError("in_use", "La academia tiene sinodales de protocolos asignados");
+      }
       await tx.academia.delete({ where: { id } });
       await this.audit.record(tx, {
         actorId: actor,

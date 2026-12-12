@@ -84,6 +84,32 @@ enum InvitationPurpose {
   @@map("invitation_purpose")
 }
 
+/// What a calendar entry means to the rest of the system. At most one REGISTRATION per period
+/// (partial unique index in the migration): proposals can only be submitted inside it.
+/// HOLIDAY days do not count as working days.
+enum CalendarEventKind {
+  INFORMATIONAL
+  REGISTRATION
+  HOLIDAY
+
+  @@map("calendar_event_kind")
+}
+
+/// Where a protocolo is in its life. See docs/protocolo-design.md for the transitions.
+enum ProtocoloState {
+  DRAFT
+  FORMAT_CHECK
+  ACADEMY_APPROVED
+  SINODAL_SELECTION
+  IN_EVALUATION
+  AWAITING_DICTAMEN
+  RESTRUCTURING
+  AWAITING_START
+  CANCELED
+
+  @@map("protocolo_state")
+}
+
 enum ThrottleSubject {
   USERNAME
   IP
@@ -108,6 +134,7 @@ model User {
 
   account     Account?
   invitations Invitation[]
+  archivos    Archivo[]
   reviewed    Account[]    @relation("AccountReviewer")
 
   emails  UserEmail[]
@@ -196,8 +223,12 @@ model UserSocial {
 model Profesor {
   userId String @id @map("user_id") @db.Uuid
 
-  jefeDe     Academia?         @relation("AcademiaJefe")
-  membresias AcademiaMiembro[]
+  jefeDe       Academia?           @relation("AcademiaJefe")
+  membresias   AcademiaMiembro[]
+  directorDe   ProtocoloDirector[]
+  sinodalDe    SinodalSlot[]
+  ofrecido     SinodalVoluntario[]
+  evaluaciones SinodalEvaluacion[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
@@ -207,25 +238,52 @@ model Profesor {
 model DirectorExterno {
   userId String @id @map("user_id") @db.Uuid
 
-  cvUrl                String @map("cv_url")
-  cedulaProfesionalUrl String @map("cedula_profesional_url")
-  cedulaProfesional    String @map("cedula_profesional")
+  /// Professional licence number (7 to 8 digits); one person, one row.
+  cedula       String @unique
+  cvId         String @unique @map("cv_id") @db.Uuid
+  cedulaFileId String @unique @map("cedula_file_id") @db.Uuid
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  directorDe ProtocoloDirector[]
+
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  cv         Archivo @relation("ExternoCv", fields: [cvId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cedulaFile Archivo @relation("ExternoCedula", fields: [cedulaFileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@map("directores_externos")
+}
+
+/// A director_externo who has no account yet, requested inside a draft. Personal approves it
+/// during the format check, which creates the user and turns the director row into a normal one.
+model SolicitudDirectorExterno {
+  protocoloId    String  @map("protocolo_id") @db.Uuid
+  position       Int
+  name           String
+  lastName       String  @map("last_name")
+  secondLastName String? @map("second_last_name")
+  email          String  @db.Citext
+  phone          String
+  cedula         String
+  cvId           String  @unique @map("cv_id") @db.Uuid
+  cedulaFileId   String  @unique @map("cedula_file_id") @db.Uuid
+
+  director   ProtocoloDirector @relation(fields: [protocoloId, position], references: [protocoloId, position], onDelete: Cascade, onUpdate: Restrict)
+  cv         Archivo           @relation("SolicitudCv", fields: [cvId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cedulaFile Archivo           @relation("SolicitudCedula", fields: [cedulaFileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([protocoloId, position])
+  @@index([cedula])
+  @@map("solicitudes_director_externo")
 }
 
 model Alumno {
   userId       String @id @map("user_id") @db.Uuid
   numeroBoleta String @unique @map("numero_boleta")
 
-  protocoloId String?    @map("protocolo_id") @db.Uuid
-  protocolo   Protocolo? @relation(fields: [protocoloId], references: [id])
+  protocolos   ProtocoloMiembro[]
+  invitaciones ProtocoloInvitacion[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
-  @@index([protocoloId])
   @@map("alumnos")
 }
 
@@ -240,8 +298,11 @@ model Academia {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  jefe     Profesor?         @relation("AcademiaJefe", fields: [jefeId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
-  miembros AcademiaMiembro[]
+  jefe                      Profesor?                  @relation("AcademiaJefe", fields: [jefeId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+  miembros                  AcademiaMiembro[]
+  slots                     SinodalSlot[]
+  protocoloDictamens        ProtocoloDictamen[]
+  protocoloFormatoAnteriors ProtocoloFormatoAnterior[]
 
   @@map("academias")
 }
@@ -263,16 +324,20 @@ model AcademiaMiembro {
 /// (see the migration), which Prisma cannot express. Dates are calendar days (inclusive end)
 /// in the institution's time zone.
 model Periodo {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  year      Int
+  id                       String   @id @default(uuid(7)) @db.Uuid
+  year                     Int
   /// 1 or 2 (CHECK in the migration).
-  term      Int
-  startsOn  DateTime @map("starts_on") @db.Date
-  endsOn    DateTime @map("ends_on") @db.Date
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  term                     Int
+  startsOn                 DateTime @map("starts_on") @db.Date
+  endsOn                   DateTime @map("ends_on") @db.Date
+  /// Limits for this period; a new period copies the previous one's.
+  maxDirectoresPorProfesor Int      @map("max_directores_por_profesor")
+  maxSinodalesPorProfesor  Int      @map("max_sinodales_por_profesor")
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  events CalendarEvent[]
+  events     CalendarEvent[]
+  protocolos Protocolo[]
 
   @@unique([year, term])
   @@map("periodos")
@@ -280,19 +345,153 @@ model Periodo {
 
 /// Informative calendar entry, visible to everyone, inside one period.
 model CalendarEvent {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  periodoId   String   @map("periodo_id") @db.Uuid
+  id          String            @id @default(uuid(7)) @db.Uuid
+  periodoId   String            @map("periodo_id") @db.Uuid
   title       String
   description String?
-  startsOn    DateTime @map("starts_on") @db.Date
-  endsOn      DateTime @map("ends_on") @db.Date
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  startsOn    DateTime          @map("starts_on") @db.Date
+  endsOn      DateTime          @map("ends_on") @db.Date
+  kind        CalendarEventKind @default(INFORMATIONAL)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   periodo Periodo @relation(fields: [periodoId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
   @@index([periodoId, startsOn])
   @@map("calendar_events")
+}
+
+/// A stored PDF (the bytes live in object storage under `key`). Created by an upload and then
+/// referenced by whatever it belongs to; visibility is decided by the owner, not here.
+model Archivo {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  key          String   @unique
+  filename     String
+  size         Int
+  sha256       String
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  uploadedBy      User                      @relation(fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  formatoDe       Protocolo?
+  externoCv       DirectorExterno?          @relation("ExternoCv")
+  externoCedula   DirectorExterno?          @relation("ExternoCedula")
+  solicitudCv     SolicitudDirectorExterno? @relation("SolicitudCv")
+  solicitudCedula SolicitudDirectorExterno? @relation("SolicitudCedula")
+  formatoAnterior ProtocoloFormatoAnterior?
+  evaluacion      SinodalEvaluacion?
+  dictamen        ProtocoloDictamen?
+
+  @@index([uploadedById])
+  @@map("archivos")
+}
+
+/// A student team's proposal. `periodoId` is set when it is submitted (the period current then).
+/// `publicId` (`YYYY-AXXX`) is assigned when the format check approves it.
+model Protocolo {
+  id                  String         @id @default(uuid(7)) @db.Uuid
+  title               String
+  description         String         @default("")
+  state               ProtocoloState @default(DRAFT)
+  /// Evaluation round (1, or 2 after a restructuring).
+  round               Int            @default(1)
+  publicId            String?        @unique @map("public_id")
+  periodoId           String?        @map("periodo_id") @db.Uuid
+  formatoId           String?        @unique @map("formato_id") @db.Uuid
+  /// Who created the draft. Only recorded: every member has the same rights.
+  authorId            String         @map("author_id") @db.Uuid
+  submittedAt         DateTime?      @map("submitted_at") @db.Timestamptz(6)
+  /// What the protocolo looked like when rejected into RESTRUCTURING: round 2 needs a change.
+  baselineTitle       String?        @map("baseline_title")
+  baselineDescription String?        @map("baseline_description")
+  baselineFormatoId   String?        @map("baseline_formato_id") @db.Uuid
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  periodo            Periodo?                   @relation(fields: [periodoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  formato            Archivo?                   @relation(fields: [formatoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  miembros           ProtocoloMiembro[]
+  invitaciones       ProtocoloInvitacion[]
+  directores         ProtocoloDirector[]
+  eventos            ProtocoloEvento[]
+  slots              SinodalSlot[]
+  formatosAnteriores ProtocoloFormatoAnterior[]
+  dictamenes         ProtocoloDictamen[]
+
+  @@index([state])
+  @@index([periodoId])
+  @@map("protocolos")
+}
+
+/// A student in a protocolo. A student is in at most one protocolo at a time (partial unique
+/// index on `alumno_id WHERE ended_at IS NULL` in the migration). `endedAt` is set when the
+/// protocolo ends without them passing (e.g. canceled).
+model ProtocoloMiembro {
+  protocoloId String    @map("protocolo_id") @db.Uuid
+  alumnoId    String    @map("alumno_id") @db.Uuid
+  joinedAt    DateTime  @default(now()) @map("joined_at") @db.Timestamptz(6)
+  endedAt     DateTime? @map("ended_at") @db.Timestamptz(6)
+
+  protocolo Protocolo @relation(fields: [protocoloId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  alumno    Alumno    @relation(fields: [alumnoId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([protocoloId, alumnoId])
+  @@index([alumnoId])
+  @@map("protocolo_miembros")
+}
+
+/// A pending invitation to join a draft; accepted (becomes a member) or removed.
+model ProtocoloInvitacion {
+  protocoloId String   @map("protocolo_id") @db.Uuid
+  alumnoId    String   @map("alumno_id") @db.Uuid
+  invitedById String   @map("invited_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  protocolo Protocolo @relation(fields: [protocoloId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  alumno    Alumno    @relation(fields: [alumnoId], references: [userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([protocoloId, alumnoId])
+  @@index([alumnoId])
+  @@map("protocolo_invitaciones")
+}
+
+/// One or two directores, each a profesor or a director_externo (exactly one of the two ids,
+/// CHECK in the migration).
+model ProtocoloDirector {
+  protocoloId String  @map("protocolo_id") @db.Uuid
+  position    Int
+  profesorId  String? @map("profesor_id") @db.Uuid
+  externoId   String? @map("externo_id") @db.Uuid
+
+  protocolo Protocolo                 @relation(fields: [protocoloId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  profesor  Profesor?                 @relation(fields: [profesorId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+  externo   DirectorExterno?          @relation(fields: [externoId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+  solicitud SolicitudDirectorExterno?
+
+  @@id([protocoloId, position])
+  @@unique([protocoloId, profesorId])
+  @@unique([protocoloId, externoId])
+  @@index([profesorId])
+  @@index([externoId])
+  @@map("protocolo_directores")
+}
+
+/// Timeline shown to the team (transitions with their reasons).
+model ProtocoloEvento {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  protocoloId String          @map("protocolo_id") @db.Uuid
+  at          DateTime        @default(now()) @db.Timestamptz(6)
+  /// A user id; not a foreign key so the timeline outlives accounts.
+  actorId     String          @map("actor_id") @db.Uuid
+  kind        String
+  fromState   ProtocoloState? @map("from_state")
+  toState     ProtocoloState? @map("to_state")
+  reason      String?
+
+  protocolo Protocolo @relation(fields: [protocoloId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([protocoloId, at])
+  @@map("protocolo_eventos")
 }
 
 /// Demo only: while a row exists, "today" for business rules is this date. At most one row.
@@ -302,23 +501,6 @@ model SimulatedClock {
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("simulated_clock")
-}
-
-model Protocolo {
-  id String @id @default(uuid(7)) @db.Uuid
-
-  title             String
-  noTrabajoTerminal String @unique @map("no_trabajo_terminal")
-  summary           String
-
-  fileUrl String @map("file_url")
-
-  integrantes Alumno[]
-
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  @@map("protocolos")
 }
 
 model Credential {
@@ -381,4 +563,109 @@ model AuditLog {
 
   @@index([entityType, entityId])
   @@map("audit_log")
+}
+
+/// One of the three sinodal places of a protocolo. Personal sets the academia (private while the
+/// protocolo is ACADEMY_APPROVED, visible to that academia's jefe from SINODAL_SELECTION on).
+/// The jefe assigns a member directly, or publishes the slot so members volunteer.
+model SinodalSlot {
+  protocoloId  String    @map("protocolo_id") @db.Uuid
+  /// 1 to 3 (CHECK in the migration).
+  slot         Int
+  academiaId   String?   @map("academia_id") @db.Uuid
+  published    Boolean   @default(false)
+  sinodalId    String?   @map("sinodal_id") @db.Uuid
+  assignedAt   DateTime? @map("assigned_at") @db.Timestamptz(6)
+  assignedById String?   @map("assigned_by_id") @db.Uuid
+  /// Last working day to upload the evaluation; set when this sinodal's clock starts.
+  dueDate      DateTime? @map("due_date") @db.Date
+
+  protocolo    Protocolo           @relation(fields: [protocoloId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  academia     Academia?           @relation(fields: [academiaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sinodal      Profesor?           @relation(fields: [sinodalId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+  voluntarios  SinodalVoluntario[]
+  evaluaciones SinodalEvaluacion[]
+
+  @@id([protocoloId, slot])
+  /// A profesor holds at most one slot of a protocolo.
+  @@unique([protocoloId, sinodalId])
+  @@index([academiaId])
+  @@index([sinodalId])
+  @@map("sinodal_slots")
+}
+
+model SinodalVoluntario {
+  protocoloId String   @map("protocolo_id") @db.Uuid
+  slot        Int
+  profesorId  String   @map("profesor_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  slotRow  SinodalSlot @relation(fields: [protocoloId, slot], references: [protocoloId, slot], onDelete: Cascade, onUpdate: Restrict)
+  profesor Profesor    @relation(fields: [profesorId], references: [userId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([protocoloId, slot, profesorId])
+  @@index([profesorId])
+  @@map("sinodal_voluntarios")
+}
+
+enum EvaluacionVerdict {
+  APPROVE
+  REJECT
+
+  @@map("evaluacion_verdict")
+}
+
+/// A sinodal's evaluation for one round: a verdict and a PDF. Final once uploaded.
+model SinodalEvaluacion {
+  protocoloId String            @map("protocolo_id") @db.Uuid
+  slot        Int
+  round       Int
+  sinodalId   String            @map("sinodal_id") @db.Uuid
+  verdict     EvaluacionVerdict
+  archivoId   String            @unique @map("archivo_id") @db.Uuid
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  slotRow SinodalSlot @relation(fields: [protocoloId, slot], references: [protocoloId, slot], onDelete: Cascade, onUpdate: Restrict)
+  sinodal Profesor    @relation(fields: [sinodalId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+  archivo Archivo     @relation(fields: [archivoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([protocoloId, slot, round])
+  @@index([sinodalId])
+  @@map("sinodal_evaluaciones")
+}
+
+/// The record personal uploads after the evaluations. The outcome follows the verdicts.
+model ProtocoloDictamen {
+  protocoloId  String   @map("protocolo_id") @db.Uuid
+  round        Int
+  approved     Boolean
+  /// Required when rejected.
+  reason       String?
+  archivoId    String   @unique @map("archivo_id") @db.Uuid
+  uploadedById String   @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  protocolo  Protocolo @relation(fields: [protocoloId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  archivo    Archivo   @relation(fields: [archivoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  academia   Academia? @relation(fields: [academiaId], references: [id])
+  academiaId String?   @db.Uuid
+
+  @@id([protocoloId, round])
+  @@map("protocolo_dictamenes")
+}
+
+/// The formato of an earlier round, kept when the students replace it while restructuring.
+model ProtocoloFormatoAnterior {
+  protocoloId String   @map("protocolo_id") @db.Uuid
+  round       Int
+  archivoId   String   @unique @map("archivo_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  protocolo  Protocolo @relation(fields: [protocoloId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  archivo    Archivo   @relation(fields: [archivoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  academia   Academia? @relation(fields: [academiaId], references: [id])
+  academiaId String?   @db.Uuid
+
+  @@id([protocoloId, round, archivoId])
+  @@map("protocolo_formatos_anteriores")
 }
