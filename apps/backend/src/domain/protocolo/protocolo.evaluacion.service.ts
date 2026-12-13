@@ -25,7 +25,7 @@ export class ProtocoloEvaluacionService {
   ) {}
 
   async evaluate(actorId: string, id: string, archivoId: string, verdict: "approve" | "reject") {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       const p = await lockProtocolo(tx, id);
       const mine = await tx.sinodalSlot.findFirst({
         where: { protocoloId: id, sinodalId: actorId },
@@ -59,6 +59,7 @@ export class ProtocoloEvaluacionService {
         round: p.round,
         verdict,
       });
+      this.protocolos.notify(tx, id, actorId, "evaluation_uploaded", { slot: mine.slot });
       const done = await tx.sinodalEvaluacion.count({
         where: { protocoloId: id, round: p.round },
       });
@@ -78,7 +79,7 @@ export class ProtocoloEvaluacionService {
 
   /** Personal uploads the record; the outcome follows the verdicts. */
   async dictamen(actorId: string, id: string, archivoId: string, reason: string | undefined) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       const p = await lockProtocolo(tx, id);
       if (p.state !== "AWAITING_DICTAMEN") {
         throw fail("not_awaiting_dictamen", "El protocolo no espera dictamen");
@@ -138,7 +139,7 @@ export class ProtocoloEvaluacionService {
 
   /** After a rejection: send the changed protocolo to the second round, same sinodales. */
   async resubmit(actorId: string, id: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       const p = await lockProtocolo(tx, id);
       const member = await tx.protocoloMiembro.findUnique({
         where: { protocoloId_alumnoId: { protocoloId: id, alumnoId: actorId } },

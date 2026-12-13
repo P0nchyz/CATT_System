@@ -36,7 +36,7 @@ export class ProtocoloSinodalService {
 
   /** Sets (or changes) the academia of a slot. Not once the slot has a sinodal. */
   async setAcademia(actorId: string, id: string, slot: number, academiaId: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       const p = await lockProtocolo(tx, id);
       if (p.state !== "ACADEMY_APPROVED" && p.state !== "SINODAL_SELECTION") {
         throw fail(
@@ -72,7 +72,7 @@ export class ProtocoloSinodalService {
 
   /** Confirms the three academias at once; the jefes see the protocolo from now on. */
   async confirm(actorId: string, id: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       const p = await lockProtocolo(tx, id);
       if (p.state !== "ACADEMY_APPROVED") {
         throw fail("not_sinodal_stage", "El protocolo no está pendiente de confirmar academias");
@@ -96,7 +96,7 @@ export class ProtocoloSinodalService {
 
   /** Starts the review once every slot has a sinodal. */
   async start(actorId: string, id: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       const p = await lockProtocolo(tx, id);
       if (p.state !== "SINODAL_SELECTION") {
         throw fail("not_sinodal_stage", "El protocolo no está en selección de sinodales");
@@ -122,7 +122,7 @@ export class ProtocoloSinodalService {
   // ---------------------------------------------------------------- jefe
 
   async publish(actorId: string, id: string, slot: number) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       const row = await this.openSlot(tx, id, slot, actorId, false);
       if (row.sinodalId) throw fail("slot_filled", "El lugar ya tiene sinodal");
       await tx.sinodalSlot.update({
@@ -135,7 +135,7 @@ export class ProtocoloSinodalService {
 
   /** Withdraws the call; the volunteers are dropped. */
   async unpublish(actorId: string, id: string, slot: number) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       await this.openSlot(tx, id, slot, actorId, false);
       await tx.sinodalVoluntario.deleteMany({ where: { protocoloId: id, slot } });
       await tx.sinodalSlot.update({
@@ -148,7 +148,7 @@ export class ProtocoloSinodalService {
 
   /** The jefe names a member of the academia (a volunteer or not). */
   async assign(actorId: string, id: string, slot: number, profesorId: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       const row = await this.openSlot(tx, id, slot, actorId, false);
       if (row.sinodalId) throw fail("slot_filled", "El lugar ya tiene sinodal");
       await this.assertEligible(tx, id, row.academiaId!, profesorId);
@@ -164,7 +164,9 @@ export class ProtocoloSinodalService {
           assignedById: actorId,
         },
       });
-      await this.protocolos.event(tx, id, actorId, "sinodal_assigned");
+      await this.protocolos.event(tx, id, actorId, "sinodal_assigned", null, null, null, {
+        profesorId,
+      });
       await this.resumeIfReady(tx, id, actorId);
       await this.protocolos.record(tx, actorId, "protocolo.sinodal_assigned", id, {
         slot,
@@ -175,7 +177,7 @@ export class ProtocoloSinodalService {
 
   /** The jefe of the academia or personal empties a slot, until the review starts. */
   async unassign(actorId: string, isStaff: boolean, id: string, slot: number) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       const row = await this.openSlot(tx, id, slot, actorId, isStaff, true);
       if (!row.sinodalId) throw fail("not_volunteer", "El lugar no tiene sinodal");
       const p = await tx.protocolo.findUniqueOrThrow({ where: { id } });
@@ -194,9 +196,13 @@ export class ProtocoloSinodalService {
           "sinodal_removed",
           "IN_EVALUATION",
           "SINODAL_SELECTION",
+          null,
+          { profesorId: row.sinodalId },
         );
       } else {
-        await this.protocolos.event(tx, id, actorId, "sinodal_unassigned");
+        await this.protocolos.event(tx, id, actorId, "sinodal_unassigned", null, null, null, {
+          profesorId: row.sinodalId,
+        });
       }
       await tx.sinodalSlot.update({
         where: { protocoloId_slot: { protocoloId: id, slot } },
@@ -212,7 +218,7 @@ export class ProtocoloSinodalService {
   // ---------------------------------------------------------------- members
 
   async volunteer(actorId: string, id: string, slot: number) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       const row = await this.slotFor(tx, id, slot);
       if (!row.published || row.sinodalId) {
         throw fail("slot_not_open", "El lugar no está abierto a voluntarios");
@@ -231,7 +237,7 @@ export class ProtocoloSinodalService {
   }
 
   async withdraw(actorId: string, id: string, slot: number) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       await lockProtocolo(tx, id);
       const { count } = await tx.sinodalVoluntario.deleteMany({
         where: { protocoloId: id, slot, profesorId: actorId },

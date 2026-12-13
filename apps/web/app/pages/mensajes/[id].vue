@@ -27,17 +27,30 @@ watchEffect(() => {
   }
 });
 
+// Opening the conversation clears its unread count and notification (participants only).
+async function markRead() {
+  if (!conversation.value?.isParticipant) return;
+  try {
+    await api(`/conversations/${id}/read`, { method: "POST" });
+  } catch {
+    // Not important: the next visit marks it again.
+  }
+}
+onMounted(markRead);
+
 function upsert(m: Message) {
   const at = items.value.findIndex((x) => x.id === m.id);
   if (at >= 0) items.value[at] = m;
   else items.value.push(m);
 }
-useMessageSocket((e) => {
+useRealtime((e) => {
   if (
     (e.type === "message.created" || e.type === "message.updated") &&
     e.message.conversationId === id
   ) {
     upsert(e.message);
+    // I am looking at the conversation: what arrives is read.
+    if (e.type === "message.created" && e.message.authorId !== user.value?.id) void markRead();
   } else if (e.type === "conversation.closed" && e.conversationId === id && conversation.value) {
     conversation.value.state = "closed";
   }

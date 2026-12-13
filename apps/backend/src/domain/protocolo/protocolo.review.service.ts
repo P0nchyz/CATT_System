@@ -27,8 +27,8 @@ export class ProtocoloReviewService {
 
   /** Approves the request in `position`. The returned link is shown once. */
   async approveExterno(actorId: string, id: string, position: number): Promise<IssuedInvitation> {
-    const userId = await this.prisma
-      .$transaction(async (tx) => {
+    const userId = await this.protocolos
+      .transact(async (tx) => {
         await this.lockInCheck(tx, id);
         const director = await tx.protocoloDirector.findUnique({
           where: { protocoloId_position: { protocoloId: id, position } },
@@ -71,8 +71,8 @@ export class ProtocoloReviewService {
 
   async approveFormat(actorId: string, id: string, publicId: string) {
     let closed: string[] = [];
-    await this.prisma
-      .$transaction(async (tx) => {
+    await this.protocolos
+      .transact(async (tx) => {
         const check = await this.lockInCheck(tx, id);
         if ((await tx.solicitudDirectorExterno.count({ where: { protocoloId: id } })) > 0) {
           throw fail("requests_pending", "Aprueba primero a los directores externos solicitados");
@@ -109,7 +109,7 @@ export class ProtocoloReviewService {
 
   /** Back to the draft: members and directores stay, and the request data is editable again. */
   async rejectFormat(actorId: string, id: string, reason: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.protocolos.transact(async (tx) => {
       await this.lockInCheck(tx, id);
       await tx.protocolo.update({
         where: { id },

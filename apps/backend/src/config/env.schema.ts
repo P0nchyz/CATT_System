@@ -49,6 +49,17 @@ export const envSchema = z
     ALTCHA_SECRET: z.string().min(32).optional(),
     /** Demo only: lets personal_CATT move "today" to present period transitions. Never in production. */
     DEMO_CLOCK: boolString.default(false),
+    /**
+     * Browser push (Web Push). All three or none; without them push is off and only the inbox and
+     * the websocket work. Keys: `pnpm --filter @CATT_System/backend vapid`. The subject identifies
+     * the sender to push services: the site URL (https) or a `mailto:`; use the site, not a person.
+     */
+    VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+    VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+    VAPID_SUBJECT: z
+      .string()
+      .regex(/^(https:\/\/|mailto:)/, "must start with https:// or mailto:")
+      .optional(),
     /** Captcha difficulty (PBKDF2 iterations the visitor's browser grinds through, ~1s at 50000). */
     ALTCHA_COST: z.coerce.number().int().min(100).default(1_000),
   })
@@ -58,6 +69,14 @@ export const envSchema = z
         code: "custom",
         path: ["S3_SECRET_ACCESS_KEY"],
         message: "S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set together",
+      });
+    }
+    const vapid = [env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT];
+    if (vapid.some(Boolean) && !vapid.every(Boolean)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["VAPID_SUBJECT"],
+        message: "VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set together",
       });
     }
     if (env.NODE_ENV === "production") {

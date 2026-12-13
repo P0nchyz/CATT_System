@@ -2,11 +2,13 @@ import { ConfigModule } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import { IdentityError, IdentityModule, IdentityService } from "../src/domain/identity/index.js";
 import { PrismaModule } from "../src/prisma/prisma.module.js";
+import { DomainEvents } from "../src/shared/events/index.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 import { AuditService } from "../src/shared/audit/index.js";
 
 describe("IdentityService (integration)", () => {
   let prisma: PrismaService;
+  let events: DomainEvents;
   let identity: IdentityService;
   let audit: AuditService;
 
@@ -20,6 +22,7 @@ describe("IdentityService (integration)", () => {
     }).compile();
     await moduleRef.init();
     prisma = moduleRef.get(PrismaService);
+    events = moduleRef.get(DomainEvents);
     identity = moduleRef.get(IdentityService);
     audit = moduleRef.get(AuditService);
   });
@@ -29,6 +32,8 @@ describe("IdentityService (integration)", () => {
   });
 
   beforeEach(async () => {
+    // Handlers of the previous test may still be writing notifications.
+    await events.idle();
     await prisma.$executeRaw`TRUNCATE users, academias, audit_log RESTART IDENTITY CASCADE`;
   });
 

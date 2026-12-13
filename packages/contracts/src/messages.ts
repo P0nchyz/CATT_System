@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { archivoSchema } from "./archivos.js";
 
-/** One authenticated websocket per browser tab; the server pushes `SocketEvent`s. */
-export const SOCKET_PATH = "/api/ws";
 export const MESSAGE_MAX = 2000;
 export const MAX_MESSAGE_ATTACHMENTS = 5;
 /** Messages one person may send in a minute. */
@@ -61,6 +59,8 @@ export const conversationSummarySchema = z.object({
   originId: z.string(),
   createdAt: z.string(),
   lastMessageAt: z.string().nullable(),
+  /** Messages from others after the viewer last read the conversation (0 for non participants). */
+  unreadCount: z.number().int(),
 });
 export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
 export const conversationListSchema = z.object({ items: z.array(conversationSummarySchema) });
@@ -79,12 +79,3 @@ export const messagePageSchema = z.object({
   hasMore: z.boolean(),
 });
 export type MessagePage = z.infer<typeof messagePageSchema>;
-
-/** What the socket pushes to the people in a conversation. */
-export const socketEventSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("message.created"), message: messageSchema }),
-  z.object({ type: z.literal("message.updated"), message: messageSchema }),
-  z.object({ type: z.literal("conversation.opened"), conversation: conversationSummarySchema }),
-  z.object({ type: z.literal("conversation.closed"), conversationId: z.string() }),
-]);
-export type SocketEvent = z.infer<typeof socketEventSchema>;

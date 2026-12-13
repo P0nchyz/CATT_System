@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import {
+  fullName,
   MAX_PENDING_CONSULTAS,
   MAX_PROPUESTA_FILES,
   type Consulta,
@@ -9,9 +10,10 @@ import {
 import { Prisma, type ConsultaState, type PropuestaState } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { AuditService, type AuditEntry } from "../../shared/audit/index.js";
-import { DomainEvents } from "../../shared/events/index.js";
+import { DomainEvents, type DomainEvent } from "../../shared/events/index.js";
 import { ArchivoService } from "../archivo/index.js";
 import { MessagingService } from "../messaging/index.js";
+import { NotificationRegistry } from "../notification/index.js";
 import { ProfileService } from "../profile/index.js";
 import { PropuestaError } from "./propuesta.errors.js";
 
@@ -89,7 +91,9 @@ export class PropuestaService {
     private readonly messaging: MessagingService,
     private readonly events: DomainEvents,
     profiles: ProfileService,
+    notifications: NotificationRegistry,
   ) {
+    this.registerNotifications(notifications);
     // A profesor may see the profile of a student who made an inquiry about their proposals.
     profiles.registerRelation(async (viewerId, targetId) => {
       const found = await this.prisma.consulta.findFirst({
@@ -218,17 +222,25 @@ export class PropuestaService {
 
   /** Withdraws the proposal: its open inquiries are closed. */
   async archive(profesorId: string, id: string) {
-    const closed = await this.prisma.$transaction(async (tx) => {
+    const closed = await this.events.transaction(this.prisma, async (tx) => {
       const p = await this.lockOwned(tx, id, profesorId);
       if (p.state === "ARCHIVED")
         throw fail("invalid_transition", "La propuesta ya está archivada");
       await tx.propuestaProfesor.update({ where: { id }, data: { state: "ARCHIVED" } });
       const ending = await tx.consulta.findMany({
         where: { propuestaId: id, state: { in: ["PENDING", "ACCEPTED", "SELECTED"] } },
-        select: { id: true },
+        select: { id: true, alumnoId: true, state: true },
       });
       const ids = ending.map((c) => c.id);
       await tx.consulta.updateMany({ where: { id: { in: ids } }, data: { state: "CLOSED" } });
+      // Students who were counting on it (accepted or selected) are told.
+      for (const c of ending.filter((c) => c.state !== "PENDING")) {
+        this.events.queue(tx, {
+          type: "inquiry.closed",
+          recipients: [c.alumnoId],
+          data: { propuestaId: id, consultaId: c.id, reason: "archived" },
+        });
+      }
       // The draft that was implementing it keeps its data and goes on alone.
       await tx.protocolo.updateMany({ where: { propuestaId: id }, data: { propuestaId: null } });
       await this.record(tx, profesorId, "propuesta.archived", id, {});
@@ -482,6 +494,7 @@ export class PropuestaService {
   /**
    * The draft got its public id: the proposal is closed and its other inquiries end.
    * Returns the conversations to announce once the caller's transaction committed.
+   * `tx` must come from `DomainEvents.transaction` (the students' notices go out after the commit).
    */
   async closeImplemented(tx: Prisma.TransactionClient, propuestaId: string, actorId: string) {
     const p = await lockPropuesta(tx, propuestaId);
@@ -489,10 +502,17 @@ export class PropuestaService {
     await tx.propuestaProfesor.update({ where: { id: propuestaId }, data: { state: "CLOSED" } });
     const ending = await tx.consulta.findMany({
       where: { propuestaId, state: { in: ["PENDING", "ACCEPTED"] } },
-      select: { id: true },
+      select: { id: true, alumnoId: true, state: true },
     });
     const ids = ending.map((c) => c.id);
     await tx.consulta.updateMany({ where: { id: { in: ids } }, data: { state: "CLOSED" } });
+    for (const c of ending.filter((c) => c.state === "ACCEPTED")) {
+      this.events.queue(tx, {
+        type: "inquiry.closed",
+        recipients: [c.alumnoId],
+        data: { propuestaId, consultaId: c.id, reason: "implemented" },
+      });
+    }
     await this.record(tx, actorId, "propuesta.closed", propuestaId, {});
     return this.messaging.closeByOrigin(tx, ORIGIN, ids, actorId);
   }
@@ -550,6 +570,13 @@ export class PropuestaService {
       return { alumnoId: c.alumnoId, opened, closed };
     });
     await this.messaging.announce(outcome.opened, outcome.closed);
+    if (to === "CLOSED") {
+      this.events.emit({
+        type: "inquiry.closed",
+        recipients: [outcome.alumnoId],
+        data: { propuestaId, consultaId, reason: "closed" },
+      });
+    }
     if (to === "ACCEPTED" || to === "DENIED") {
       this.events.emit({
         type: to === "ACCEPTED" ? "inquiry.accepted" : "inquiry.denied",
@@ -557,6 +584,68 @@ export class PropuestaService {
         data: { propuestaId, consultaId },
       });
     }
+  }
+
+  /** What each inquiry event tells, and to whom (recipients come with the event). */
+  private registerNotifications(registry: NotificationRegistry) {
+    const titleOf = async (e: DomainEvent) => {
+      const p = await this.prisma.propuestaProfesor.findUnique({
+        where: { id: String(e.data.propuestaId) },
+        select: { title: true },
+      });
+      return p?.title ?? "una propuesta";
+    };
+    registry.register({
+      event: "inquiry.received",
+      category: "propuesta",
+      render: async (e) => {
+        const c = await this.prisma.consulta.findUnique({
+          where: { id: String(e.data.consultaId) },
+          select: {
+            alumno: {
+              select: {
+                user: { select: { name: true, lastName: true, secondLastName: true } },
+              },
+            },
+          },
+        });
+        return {
+          title: `${c ? fullName(c.alumno.user) : "Un alumno"} te hizo una consulta`,
+          body: await titleOf(e),
+          url: `/propuestas/${String(e.data.propuestaId)}`,
+          data: { propuestaId: e.data.propuestaId, consultaId: e.data.consultaId },
+        };
+      },
+    });
+    const toStudent = (event: string, title: string) =>
+      registry.register({
+        event,
+        category: "propuesta",
+        render: async (e) => ({
+          title,
+          body: await titleOf(e),
+          url: "/consultas",
+          data: { propuestaId: e.data.propuestaId, consultaId: e.data.consultaId },
+        }),
+      });
+    toStudent("inquiry.accepted", "Aceptaron tu consulta");
+    toStudent("inquiry.denied", "Rechazaron tu consulta");
+    toStudent("inquiry.selected", "Te eligieron para desarrollar la propuesta");
+    registry.register({
+      event: "inquiry.closed",
+      category: "propuesta",
+      render: async (e) => ({
+        title:
+          e.data.reason === "archived"
+            ? "Archivaron una propuesta en la que participabas"
+            : e.data.reason === "implemented"
+              ? "Otro equipo desarrolló la propuesta: tu consulta se cerró"
+              : "Cerraron tu consulta",
+        body: await titleOf(e),
+        url: "/consultas",
+        data: { propuestaId: e.data.propuestaId, consultaId: e.data.consultaId },
+      }),
+    });
   }
 
   private inAProtocolo(alumnoId: string) {

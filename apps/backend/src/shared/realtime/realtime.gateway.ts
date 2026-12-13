@@ -8,15 +8,17 @@ import type { EnvConfig } from "../../config/env.schema.js";
 import { SOCKET_PATH } from "@CATT_System/contracts";
 import { WebSocket, WebSocketServer } from "ws";
 import { PrismaService } from "../../prisma/prisma.service.js";
-import { DomainEvents, type DomainEvent } from "../../shared/events/index.js";
-import { SessionRuntime, sessionLifetimes } from "../../shared/security/index.js";
+import { DomainEvents, type DomainEvent } from "../events/index.js";
+import { SessionRuntime, sessionLifetimes } from "../security/index.js";
 
-/** What the server pushes. Anything else (notifications, later) is added here. */
+/** What the server pushes: the domain events a browser tab may receive. */
 const PUSHED = new Set([
   "message.created",
   "message.updated",
   "conversation.opened",
   "conversation.closed",
+  "notification.created",
+  "notification.read",
 ]);
 const ALIVE_CHECK_MS = 60_000;
 
@@ -31,10 +33,11 @@ interface Client {
  * cookie (same origin); the server only pushes. History and sending use HTTP.
  * Sockets are closed when their session ends or the account is disabled (checked each minute).
  * One server instance only: the connections live in this process.
+ * Domains do not call this: they emit `DomainEvents` and the whitelisted ones are pushed to `recipients`.
  */
 @Injectable()
-export class MessagingGateway implements OnApplicationBootstrap, OnModuleDestroy {
-  private readonly logger = new Logger(MessagingGateway.name);
+export class RealtimeGateway implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger(RealtimeGateway.name);
   private readonly wss = new WebSocketServer({ noServer: true });
   private readonly clients = new Set<Client>();
   private readonly production: boolean;
@@ -72,8 +75,10 @@ export class MessagingGateway implements OnApplicationBootstrap, OnModuleDestroy
     this.wss.close();
   }
 
-  connections(userId: string) {
-    return [...this.clients].filter((c) => c.userId === userId).length;
+  /** Has the user at least one open tab? (This process only.) */
+  isOnline(userId: string) {
+    for (const c of this.clients) if (c.userId === userId) return true;
+    return false;
   }
 
   private reject(socket: Duplex, status: string) {

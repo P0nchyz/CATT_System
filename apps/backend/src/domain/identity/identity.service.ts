@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import {
+  fullName,
   passwordSchema,
   personNameFieldsSchema,
   reapplyAlumnoSchema,
@@ -12,6 +13,8 @@ import { z } from "zod";
 import { Prisma, type AccountStatus, type UserType } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { AuditService } from "../../shared/audit/index.js";
+import { DomainEvents } from "../../shared/events/index.js";
+import { NotificationRegistry, staffIds } from "../notification/index.js";
 import { canTransition, isReleasable } from "./account-status.js";
 import { IdentityError } from "./identity.errors.js";
 import { PasswordService } from "./password.service.js";
@@ -44,7 +47,28 @@ export class IdentityService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly passwords: PasswordService,
-  ) {}
+    private readonly events: DomainEvents,
+    notifications: NotificationRegistry,
+  ) {
+    // A new student waits for review: personal is told.
+    notifications.register({
+      event: "alumno.registered",
+      category: "identidad",
+      recipients: () => staffIds(this.prisma),
+      render: async (e) => {
+        const u = await this.prisma.user.findUnique({
+          where: { id: String(e.data.userId) },
+          select: { name: true, lastName: true, secondLastName: true },
+        });
+        return {
+          title: "Hay una solicitud de registro por revisar",
+          body: u ? fullName(u) : "Un alumno",
+          url: "/admin/registrations",
+          data: { userId: e.data.userId },
+        };
+      },
+    });
+  }
 
   /** Admin accounts. Only the CLI calls this. Created ACTIVE. */
   async createPersonalCatt(actor: Actor, raw: CreatePersonalCattInput) {
@@ -157,7 +181,7 @@ export class IdentityService {
     });
     const passwordHash = await this.passwords.hash(input.password);
 
-    return this.write(async (tx) => {
+    const user = await this.write(async (tx) => {
       const user = await tx.user.create({
         data: {
           ...nameData(input),
@@ -184,6 +208,13 @@ export class IdentityService {
       });
       return user;
     });
+    this.events.emit({
+      type: "alumno.registered",
+      recipients: [],
+      actorId: user.id,
+      data: { userId: user.id },
+    });
+    return user;
   }
 
   approveAlumno(actor: Actor, userId: string) {

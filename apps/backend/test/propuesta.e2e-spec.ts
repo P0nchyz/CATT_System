@@ -6,6 +6,7 @@ import { ARCHIVO_FIELD, CSRF_HEADER } from "@CATT_System/contracts";
 import { AppModule } from "../src/app.module.js";
 import { configureApp } from "../src/app.setup.js";
 import { IdentityService } from "../src/domain/identity/index.js";
+import { DomainEvents } from "../src/shared/events/index.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 
 const PASS = "purple turtle sandwich";
@@ -33,6 +34,8 @@ describe("Propuestas and consultas (e2e)", () => {
     await app.close();
   });
   beforeEach(async () => {
+    // Handlers of the previous test may still be writing notifications.
+    await app.get(DomainEvents).idle();
     await prisma.$executeRaw`TRUNCATE users, archivos, conversations, propuestas_profesor, periodos, simulated_clock, audit_log, login_throttle, session, altcha_used_challenge RESTART IDENTITY CASCADE`;
     await identity.createPersonalCatt("cli:test", {
       name: "Root",

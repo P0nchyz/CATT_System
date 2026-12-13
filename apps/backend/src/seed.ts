@@ -4,6 +4,7 @@ import { CalendarService } from "./domain/calendar/index.js";
 import { IdentityService, InvitationService } from "./domain/identity/index.js";
 import { MessagingService } from "./domain/messaging/index.js";
 import { PropuestaService } from "./domain/propuesta/index.js";
+import { DomainEvents } from "./shared/events/index.js";
 import { ProtocoloService } from "./domain/protocolo/index.js";
 import { runSeed } from "./seed.run.js";
 import { SeedModule } from "./seed.module.js";
@@ -32,6 +33,8 @@ async function main() {
       messaging: app.get(MessagingService),
       out: (line) => console.log(line),
     });
+    // Notifications are written by event handlers: let them finish before closing.
+    await app.get(DomainEvents).idle();
     return 0;
   } finally {
     await app.close();

@@ -16,7 +16,8 @@
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:cov": "vitest run --coverage",
     "cli": "nest build && node dist/cli.js",
-    "seed": "nest build && node dist/seed.js"
+    "seed": "nest build && node dist/seed.js",
+    "vapid": "web-push generate-vapid-keys"
   },
   "dependencies": {
     "@CATT_System/config": "workspace:*",
@@ -45,6 +46,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "tsx": "^4.23.15",
+    "web-push": "^4.0.0",
     "ws": "8.21.3",
     "zod": "^4.6.5",
     "zod-openapi": "^6.0.2"
@@ -61,6 +63,7 @@
     "@types/node": "^24.19.0",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.0.0",
+    "@types/web-push": "^3.6.4",
     "@types/ws": "8.18.1",
     "@vitest/coverage-v8": "^5.1.2",
     "dotenv": "^18.0.4",

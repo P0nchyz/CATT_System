@@ -17,11 +17,14 @@ import { Prisma, type ProtocoloState as DbState } from "../../generated/prisma/c
 import { fromDbDate } from "../../shared/clock/index.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { AuditService, type AuditEntry } from "../../shared/audit/index.js";
+import { DomainEvents } from "../../shared/events/index.js";
 import { ArchivoService } from "../archivo/index.js";
+import { NotificationRegistry } from "../notification/index.js";
 import { CalendarService } from "../calendar/index.js";
 import { ProfileService } from "../profile/index.js";
 import { PropuestaError, PropuestaService } from "../propuesta/index.js";
 import { ProtocoloError } from "./protocolo.errors.js";
+import { registerProtocoloNotifications } from "./protocolo.notifications.js";
 
 /** Who is asking: enough to decide what they may see. */
 export interface Viewer {
@@ -106,8 +109,11 @@ export class ProtocoloService {
     private readonly archivos: ArchivoService,
     private readonly calendar: CalendarService,
     private readonly propuestas: PropuestaService,
+    private readonly events: DomainEvents,
     profiles: ProfileService,
+    notifications: NotificationRegistry,
   ) {
+    registerProtocoloNotifications(notifications, this.prisma);
     // Members, directores and staff can download the formato of a protocolo they can see.
     archivos.registerUsage((tx, id) => fileInUse(tx, id));
     // Anyone who can see a protocolo may see the profiles of its members and directores.
@@ -303,37 +309,33 @@ export class ProtocoloService {
 
   async create(actorId: string, input: CreateProtocoloRequest): Promise<string> {
     return this.guarded(() =>
-      this.prisma
-        .$transaction(async (tx) => {
-          if (
-            await tx.protocoloMiembro.findFirst({ where: { alumnoId: actorId, endedAt: null } })
-          ) {
-            throw inAProtocolo();
-          }
-          // Starting from a proposal: its data is the starting point, and its profesor directs.
-          const origin = input.propuestaId
-            ? await this.propuestas.claim(tx, actorId, input.propuestaId)
-            : null;
-          const p = await tx.protocolo.create({
-            data: {
-              title: input.title ?? origin!.title,
-              description: input.description ?? origin?.description ?? "",
-              authorId: actorId,
-              propuestaId: input.propuestaId ?? null,
-              miembros: { create: { alumnoId: actorId } },
-            },
-          });
-          if (origin) await this.addProposingDirector(tx, p.id, origin.profesorId);
-          // Being in a protocolo cancels every other pending invitation.
-          await tx.protocoloInvitacion.deleteMany({ where: { alumnoId: actorId } });
-          await this.event(tx, p.id, actorId, "created", null, "DRAFT");
-          await this.record(tx, actorId, "protocolo.created", p.id, { title: p.title });
-          return p.id;
-        })
-        .catch((error: unknown) => {
-          if (error instanceof PropuestaError) throw fail("propuesta_invalid", error.message);
-          throw error;
-        }),
+      this.transact(async (tx) => {
+        if (await tx.protocoloMiembro.findFirst({ where: { alumnoId: actorId, endedAt: null } })) {
+          throw inAProtocolo();
+        }
+        // Starting from a proposal: its data is the starting point, and its profesor directs.
+        const origin = input.propuestaId
+          ? await this.propuestas.claim(tx, actorId, input.propuestaId)
+          : null;
+        const p = await tx.protocolo.create({
+          data: {
+            title: input.title ?? origin!.title,
+            description: input.description ?? origin?.description ?? "",
+            authorId: actorId,
+            propuestaId: input.propuestaId ?? null,
+            miembros: { create: { alumnoId: actorId } },
+          },
+        });
+        if (origin) await this.addProposingDirector(tx, p.id, origin.profesorId);
+        // Being in a protocolo cancels every other pending invitation.
+        await tx.protocoloInvitacion.deleteMany({ where: { alumnoId: actorId } });
+        await this.event(tx, p.id, actorId, "created", null, "DRAFT");
+        await this.record(tx, actorId, "protocolo.created", p.id, { title: p.title });
+        return p.id;
+      }).catch((error: unknown) => {
+        if (error instanceof PropuestaError) throw fail("propuesta_invalid", error.message);
+        throw error;
+      }),
     );
   }
 
@@ -363,7 +365,7 @@ export class ProtocoloService {
   }
 
   async update(actorId: string, id: string, input: { title?: string; description?: string }) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.transact(async (tx) => {
       await this.lockDraft(tx, id, actorId, true);
       await tx.protocolo.update({ where: { id }, data: input });
       await this.record(tx, actorId, "protocolo.updated", id, { fields: Object.keys(input) });
@@ -372,7 +374,7 @@ export class ProtocoloService {
 
   async setFormato(actorId: string, id: string, archivoId: string) {
     const stale = await this.guarded(() =>
-      this.prisma.$transaction(async (tx) => {
+      this.transact(async (tx) => {
         const p = await this.lockDraft(tx, id, actorId, true);
         const uploader = await tx.archivo.findUnique({ where: { id: archivoId } });
         const isMember = uploader
@@ -404,7 +406,7 @@ export class ProtocoloService {
 
   async setDirectores(actorId: string, id: string, input: DirectorInput[]) {
     const stale = await this.guarded(() =>
-      this.prisma.$transaction(async (tx) => {
+      this.transact(async (tx) => {
         await this.lockDraft(tx, id, actorId);
         await this.assertDirectoresShape(input);
         const old = await tx.protocoloDirector.findMany({
@@ -463,6 +465,13 @@ export class ProtocoloService {
         const kept = new Set(
           input.flatMap((d) => (d.type === "solicitud" ? [d.cvArchivoId, d.cedulaArchivoId] : [])),
         );
+        // Whoever is newly named (an existing account) is told.
+        const before = new Set(old.flatMap((d) => [d.profesorId, d.externoId]));
+        for (const d of input) {
+          if (d.type !== "solicitud" && !before.has(d.userId)) {
+            this.notify(tx, id, actorId, "director_named", { userId: d.userId });
+          }
+        }
         const dropped: (string | null)[] = [];
         for (const file of oldFiles.filter((f) => !kept.has(f)))
           dropped.push(await this.archivos.discard(tx, file));
@@ -500,7 +509,7 @@ export class ProtocoloService {
 
   async invite(actorId: string, id: string, alumnoId: string) {
     await this.guarded(() =>
-      this.prisma.$transaction(async (tx) => {
+      this.transact(async (tx) => {
         await this.lockDraft(tx, id, actorId);
         const target = await tx.alumno.findFirst({
           where: { userId: alumnoId, user: ACTIVE_USER },
@@ -519,27 +528,27 @@ export class ProtocoloService {
         await tx.protocoloInvitacion.create({
           data: { protocoloId: id, alumnoId, invitedById: actorId },
         });
-        await this.event(tx, id, actorId, "member_invited");
+        await this.event(tx, id, actorId, "member_invited", null, null, null, { alumnoId });
         await this.record(tx, actorId, "protocolo.invited", id, { alumnoId });
       }),
     );
   }
 
   async cancelInvitation(actorId: string, id: string, alumnoId: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.transact(async (tx) => {
       await this.lockDraft(tx, id, actorId);
       const { count } = await tx.protocoloInvitacion.deleteMany({
         where: { protocoloId: id, alumnoId },
       });
       if (count === 0) throw noInvitation();
-      await this.event(tx, id, actorId, "invitation_cancelled");
+      await this.event(tx, id, actorId, "invitation_cancelled", null, null, null, { alumnoId });
       await this.record(tx, actorId, "protocolo.invitation_cancelled", id, { alumnoId });
     });
   }
 
   async acceptInvitation(actorId: string, id: string) {
     await this.guarded(() =>
-      this.prisma.$transaction(async (tx) => {
+      this.transact(async (tx) => {
         const invitation = await tx.protocoloInvitacion.findUnique({
           where: { protocoloId_alumnoId: { protocoloId: id, alumnoId: actorId } },
         });
@@ -558,7 +567,7 @@ export class ProtocoloService {
   }
 
   async rejectInvitation(actorId: string, id: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.transact(async (tx) => {
       const { count } = await tx.protocoloInvitacion.deleteMany({
         where: { protocoloId: id, alumnoId: actorId },
       });
@@ -573,7 +582,7 @@ export class ProtocoloService {
    * (the UI warns first).
    */
   async leave(actorId: string, id: string, confirm: boolean): Promise<{ deleted: boolean }> {
-    const key = await this.prisma.$transaction(async (tx) => {
+    const key = await this.transact(async (tx) => {
       const p = await this.lockDraft(tx, id, actorId);
       const members = await tx.protocoloMiembro.count({ where: { protocoloId: id } });
       if (members > 1) {
@@ -603,7 +612,7 @@ export class ProtocoloService {
   // ---------------------------------------------------------------- submit
 
   async submit(actorId: string, id: string) {
-    await this.prisma.$transaction(async (tx) => {
+    await this.transact(async (tx) => {
       const p = await this.lockDraft(tx, id, actorId);
       const ctx = await this.calendar.submissionContext();
       if (!ctx.periodo) throw fail("outside_window", "No hay un periodo en curso");
@@ -786,7 +795,34 @@ export class ProtocoloService {
     }
   }
 
-  /** Timeline entry; also used by the review service of this module. */
+  /**
+   * A transaction whose notifications (`event`, `notify`) go out after it commits. Every write of
+   * the protocolo services uses it.
+   */
+  transact<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return this.events.transaction(this.prisma, fn);
+  }
+
+  /** Tells (after commit) that something happened to a protocolo: `protocolo.<kind>`. */
+  notify(
+    tx: Prisma.TransactionClient,
+    protocoloId: string,
+    actorId: string,
+    kind: string,
+    data: Record<string, unknown> = {},
+  ) {
+    this.events.queue(tx, {
+      type: `protocolo.${kind}`,
+      recipients: [],
+      actorId,
+      data: { protocoloId, ...data },
+    });
+  }
+
+  /**
+   * Timeline entry (and, after commit, the notification of the same kind); also used by the other
+   * services of this module. `extra` is ids for the notification rules, e.g. the invited alumno.
+   */
   event(
     tx: Prisma.TransactionClient,
     protocoloId: string,
@@ -795,7 +831,9 @@ export class ProtocoloService {
     from: DbState | null = null,
     to: DbState | null = null,
     reason: string | null = null,
+    extra: Record<string, unknown> = {},
   ) {
+    this.notify(tx, protocoloId, actorId, kind, { ...extra, from, to, reason });
     return tx.protocoloEvento.create({
       data: { protocoloId, actorId, kind, fromState: from, toState: to, reason },
     });

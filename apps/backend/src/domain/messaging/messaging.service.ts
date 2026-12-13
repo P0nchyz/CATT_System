@@ -4,6 +4,7 @@ import {
   MESSAGES_PAGE_SIZE,
   MESSAGES_PER_MINUTE,
   STAFF_ACCESS_NOTICE,
+  fullName,
   type ConversationDetail,
   type ConversationList,
   type ConversationSummary,
@@ -15,6 +16,7 @@ import { PrismaService } from "../../prisma/prisma.service.js";
 import { AuditService, type AuditEntry } from "../../shared/audit/index.js";
 import { DomainEvents } from "../../shared/events/index.js";
 import { ArchivoService } from "../archivo/index.js";
+import { NotificationRegistry, NotificationService } from "../notification/index.js";
 import { MessagingError } from "./messaging.errors.js";
 
 export interface Viewer {
@@ -24,6 +26,7 @@ export interface Viewer {
 
 const fileSelect = { id: true, filename: true, size: true, contentType: true } as const;
 const personSelect = { name: true, lastName: true, secondLastName: true } as const;
+const groupKey = (conversationId: string) => `conversation:${conversationId}`;
 const lower = <T extends string>(s: T) => s.toLowerCase() as Lowercase<T>;
 const fail = (code: ConstructorParameters<typeof MessagingError>[0], message: string) =>
   new MessagingError(code, message);
@@ -50,7 +53,7 @@ const toMessage = (m: MessageRow): Message => ({
   deleted: m.deletedAt !== null,
 });
 
-const toSummary = (c: ConversationRow): ConversationSummary => ({
+const toSummary = (c: ConversationRow, unreadCount = 0): ConversationSummary => ({
   id: c.id,
   kind: lower(c.kind),
   state: lower(c.state),
@@ -64,6 +67,7 @@ const toSummary = (c: ConversationRow): ConversationSummary => ({
   originId: c.originId,
   createdAt: c.createdAt.toISOString(),
   lastMessageAt: c.messages[0]?.createdAt.toISOString() ?? null,
+  unreadCount,
 });
 
 /**
@@ -82,7 +86,28 @@ export class MessagingService {
     private readonly audit: AuditService,
     private readonly archivos: ArchivoService,
     private readonly events: DomainEvents,
+    private readonly notifications: NotificationService,
+    registry: NotificationRegistry,
   ) {
+    // One notification per conversation while unread; its count grows with each message.
+    registry.register({
+      event: "message.created",
+      category: "mensaje",
+      group: (e) => groupKey((e.data.message as Message).conversationId),
+      render: async (e) => {
+        const m = e.data.message as Message;
+        const author = await this.prisma.user.findUnique({
+          where: { id: m.authorId },
+          select: personSelect,
+        });
+        return {
+          title: `Mensajes nuevos de ${author ? fullName(author) : "otra persona"}`,
+          body: "Tienes mensajes sin leer en esta conversación",
+          url: `/mensajes/${m.conversationId}`,
+          data: { conversationId: m.conversationId },
+        };
+      },
+    });
     archivos.registerUsage(
       async (tx, id) => (await tx.messageAttachment.count({ where: { archivoId: id } })) > 0,
     );
@@ -187,7 +212,8 @@ export class MessagingService {
       where: { participants: { some: { userId } } },
       include: conversationInclude,
     });
-    return { items: this.sorted(rows) };
+    const unread = await this.unreadCounts(rows, userId);
+    return { items: this.sorted(rows, unread) };
   }
 
   /** Personal only: every conversation (no content). */
@@ -198,8 +224,9 @@ export class MessagingService {
 
   async get(id: string, viewer: Viewer): Promise<ConversationDetail> {
     const c = await this.visible(id, viewer);
+    const unread = await this.unreadCounts([c], viewer.userId);
     return {
-      ...toSummary(c),
+      ...toSummary(c, unread.get(c.id)),
       isParticipant: c.participants.some((p) => p.userId === viewer.userId),
       staffNotice: STAFF_ACCESS_NOTICE,
     };
@@ -308,6 +335,16 @@ export class MessagingService {
     return toMessage(message);
   }
 
+  /** The participant has seen the conversation up to now: clears its unread count and notification. */
+  async markRead(userId: string, id: string) {
+    const { count } = await this.prisma.conversationParticipant.updateMany({
+      where: { conversationId: id, userId },
+      data: { lastReadAt: new Date() },
+    });
+    if (count === 0) throw fail("not_found", "La conversación no existe");
+    await this.notifications.markGroupRead(userId, groupKey(id));
+  }
+
   /** Either participant may end the conversation; it stays readable. */
   async close(userId: string, id: string) {
     await this.prisma.$transaction(async (tx) => {
@@ -323,9 +360,29 @@ export class MessagingService {
 
   // ---------------------------------------------------- internals
 
-  private sorted(rows: ConversationRow[]) {
+  /** Messages from others after the viewer's read marker, per conversation (0 if not a participant). */
+  private async unreadCounts(rows: ConversationRow[], userId: string) {
+    const counts = await Promise.all(
+      rows.map(async (c) => {
+        const me = c.participants.find((p) => p.userId === userId);
+        if (!me) return [c.id, 0] as const;
+        const n = await this.prisma.message.count({
+          where: {
+            conversationId: c.id,
+            authorId: { not: userId },
+            deletedAt: null,
+            createdAt: { gt: me.lastReadAt },
+          },
+        });
+        return [c.id, n] as const;
+      }),
+    );
+    return new Map(counts);
+  }
+
+  private sorted(rows: ConversationRow[], unread = new Map<string, number>()) {
     return rows
-      .map(toSummary)
+      .map((c) => toSummary(c, unread.get(c.id)))
       .sort((a, b) =>
         (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt),
       );
@@ -372,6 +429,7 @@ export class MessagingService {
     this.events.emit({
       type,
       recipients: members.map((m) => m.userId),
+      actorId: row.authorId,
       data: { message: toMessage(row) },
     });
   }

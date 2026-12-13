@@ -141,12 +141,14 @@ model User {
   phones  UserPhone[]
   socials UserSocial[]
 
-  directorExterno DirectorExterno?
-  avatar          Archivo?                  @relation("UserAvatar", fields: [avatarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  conversations   ConversationParticipant[]
-  messages        Message[]
-  alumno          Alumno?
-  profesor        Profesor?
+  directorExterno   DirectorExterno?
+  avatar            Archivo?                  @relation("UserAvatar", fields: [avatarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  conversations     ConversationParticipant[]
+  messages          Message[]
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
+  alumno            Alumno?
+  profesor          Profesor?
 
   @@index([curp])
   @@map("users")
@@ -792,8 +794,10 @@ model Conversation {
 }
 
 model ConversationParticipant {
-  conversationId String @map("conversation_id") @db.Uuid
-  userId         String @map("user_id") @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  /// Messages sent after this moment (by others) are unread.
+  lastReadAt     DateTime @default(now()) @map("last_read_at") @db.Timestamptz(6)
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: Restrict)
   user         User         @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -831,4 +835,51 @@ model MessageAttachment {
 
   @@id([messageId, archivoId])
   @@map("message_attachments")
+}
+
+/// One thing a person should know. Written once, in Spanish, by the rule of the domain that emitted
+/// the event (`type`); `data` carries ids only. Partial unique indexes (migration only):
+/// (user_id, group_key) while unread, so a group is one row whose `count` grows.
+model Notification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  type      String
+  category  String
+  title     String
+  body      String
+  url       String
+  data      Json      @default("{}")
+  /// Same key while unread: the row is updated instead of adding another (`count`).
+  groupKey  String?   @map("group_key")
+  count     Int       @default(1)
+  /// A repeat of the same key for the same user is ignored.
+  dedupeKey String?   @map("dedupe_key")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  readAt    DateTime? @map("read_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+/// A browser that agreed to receive Web Push for a person (one row per browser profile).
+/// `endpoint` identifies it; logging in as another person from the same browser moves the row.
+model PushSubscription {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  userAgent     String?   @map("user_agent")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSuccessAt DateTime? @map("last_success_at") @db.Timestamptz(6)
+  /// Failed sends since the last success.
+  failures      Int       @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }

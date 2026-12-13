@@ -3,11 +3,13 @@ import { Test } from "@nestjs/testing";
 import { runCli, EXIT_ERROR, EXIT_OK, EXIT_USAGE } from "../src/cli.commands.js";
 import { IdentityModule, IdentityService, PasswordService } from "../src/domain/identity/index.js";
 import { PrismaModule } from "../src/prisma/prisma.module.js";
+import { DomainEvents } from "../src/shared/events/index.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 import { AuditService } from "../src/shared/audit/index.js";
 
 describe("CLI (integration)", () => {
   let prisma: PrismaService;
+  let events: DomainEvents;
   let identity: IdentityService;
   let passwords: PasswordService;
   let audit: AuditService;
@@ -22,6 +24,7 @@ describe("CLI (integration)", () => {
     }).compile();
     await moduleRef.init();
     prisma = moduleRef.get(PrismaService);
+    events = moduleRef.get(DomainEvents);
     identity = moduleRef.get(IdentityService);
     passwords = moduleRef.get(PasswordService);
     audit = moduleRef.get(AuditService);
@@ -32,6 +35,8 @@ describe("CLI (integration)", () => {
   });
 
   beforeEach(async () => {
+    // Handlers of the previous test may still be writing notifications.
+    await events.idle();
     await prisma.$executeRaw`TRUNCATE users, audit_log, login_throttle, session RESTART IDENTITY CASCADE`;
   });
 

@@ -6,6 +6,8 @@ import { ARCHIVO_FIELD, CSRF_HEADER } from "@CATT_System/contracts";
 import { AppModule } from "../src/app.module.js";
 import { configureApp } from "../src/app.setup.js";
 import { IdentityService } from "../src/domain/identity/index.js";
+import { DomainEvents } from "../src/shared/events/index.js";
+import { SchedulerService } from "../src/shared/scheduler/index.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 
 const PASS = "purple turtle sandwich";
@@ -36,6 +38,8 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
   });
 
   beforeEach(async () => {
+    // Handlers of the previous test may still be writing notifications.
+    await app.get(DomainEvents).idle();
     await prisma.$executeRaw`TRUNCATE users, archivos, periodos, simulated_clock, audit_log, login_throttle, session, altcha_used_challenge RESTART IDENTITY CASCADE`;
     await identity.createPersonalCatt("cli:test", {
       name: "Root",
@@ -44,6 +48,25 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
       password: PASS,
     });
   });
+
+  /** Notifications are written by event handlers right after the response: wait for them. */
+  const notifications = (userId: string) =>
+    prisma.notification.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
+  async function told(userId: string, type: string, count = 1) {
+    let found: Awaited<ReturnType<typeof notifications>> = [];
+    for (let n = 0; n < 100; n++) {
+      found = (await notifications(userId)).filter((x) => x.type === type);
+      if (found.length >= count) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(found).toHaveLength(count);
+    return found;
+  }
+  /** Nothing else arrives: give late handlers a moment, then look. */
+  async function notTold(userId: string, type: string) {
+    await new Promise((r) => setTimeout(r, 150));
+    expect((await notifications(userId)).filter((x) => x.type === type)).toHaveLength(0);
+  }
 
   function browser() {
     const agent = request.agent(app.getHttpServer());
@@ -1230,6 +1253,82 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
     });
   });
 
+  describe("notifications: drafts and the format check", () => {
+    it("tells the right people about invitations, the team, directores and the format check", async () => {
+      const cal = await calendar();
+      await cal.at(IN_WINDOW);
+      const ana = await alumno("2020630001");
+      const beto = await alumno("2020630002", "Beto");
+      const carla = await alumno("2020630003", "Carla");
+      const prof = await profesor("prof.uno");
+      const staff = await asAdmin();
+      const staffId = (await prisma.user.findFirstOrThrow({ where: { type: "PERSONAL_CATT" } })).id;
+      const d = await draft(ana.api);
+
+      // Invitations: the invited person is told, not the one who invited.
+      await ana.api.post(`/api/protocolos/${d.id}/invitations`, { alumnoId: carla.id });
+      const [invited] = await told(carla.id, "protocolo.member_invited");
+      expect(invited).toMatchObject({
+        category: "protocolo",
+        title: "Te invitaron a un protocolo",
+        body: "Sistema de riego",
+        url: "/protocolo",
+      });
+      await ana.api.del(`/api/protocolos/${d.id}/invitations/${carla.id}`);
+      await told(carla.id, "protocolo.invitation_cancelled");
+      await notTold(ana.id, "protocolo.member_invited");
+
+      // The team hears about joining and leaving, naming the person.
+      await ana.api.post(`/api/protocolos/${d.id}/invitations`, { alumnoId: beto.id });
+      await beto.api.post(`/api/protocolos/${d.id}/invitations/accept`);
+      const [joined] = await told(ana.id, "protocolo.member_joined");
+      expect(joined!.title).toBe("Beto Alumna se unió al protocolo");
+      await notTold(beto.id, "protocolo.member_joined");
+      await beto.api.post(`/api/protocolos/${d.id}/leave`, { confirm: false });
+      await told(ana.id, "protocolo.member_left");
+
+      // A named director is told, with a link to the protocolo.
+      await ana.api.patch(`/api/protocolos/${d.id}`, { description: "Riego" });
+      const file = await ana.api.upload(pdf("p"));
+      await ana.api.put(`/api/protocolos/${d.id}/formato`, { archivoId: file.body.id });
+      await ana.api.put(`/api/protocolos/${d.id}/directores`, {
+        directores: [{ type: "profesor", userId: prof.id }],
+      });
+      const [named] = await told(prof.id, "protocolo.director_named");
+      expect(named!.url).toBe(`/protocolos/${d.id}`);
+      // Putting the same director again does not repeat it.
+      await ana.api.put(`/api/protocolos/${d.id}/directores`, {
+        directores: [{ type: "profesor", userId: prof.id }],
+      });
+
+      // Submitting tells personal; a rejection tells team and directores, with the reason.
+      expect((await ana.api.post(`/api/protocolos/${d.id}/submit`)).status).toBe(201);
+      const [submitted] = await told(staffId, "protocolo.submitted");
+      expect(submitted).toMatchObject({ url: `/protocolos/${d.id}` });
+      await staff.post(`/api/protocolos/${d.id}/format/reject`, { reason: "Falta la portada" });
+      const [rejected] = await told(ana.id, "protocolo.format_rejected");
+      expect(rejected).toMatchObject({
+        title: "Se rechazó el formato del protocolo",
+        body: "Sistema de riego. Motivo: Falta la portada",
+        url: "/protocolo",
+      });
+      expect((await told(prof.id, "protocolo.format_rejected"))[0]!.url).toBe(
+        `/protocolos/${d.id}`,
+      );
+      await notTold(staffId, "protocolo.format_rejected");
+
+      await ana.api.post(`/api/protocolos/${d.id}/submit`);
+      await told(staffId, "protocolo.submitted", 2);
+      await staff.post(`/api/protocolos/${d.id}/format/approve`, { publicId: "2026-A001" });
+      await told(ana.id, "protocolo.format_approved");
+      await told(prof.id, "protocolo.format_approved");
+      // Joined and left earlier: Beto is no longer on the team.
+      await notTold(beto.id, "protocolo.format_approved");
+      // The only one who did not act and is not involved is told nothing about the draft.
+      expect(await notifications(carla.id)).toHaveLength(2);
+    });
+  });
+
   describe("evaluation, dictamen and the second round", () => {
     const names = new Map<string, string>();
     async function prof(username: string) {
@@ -1528,6 +1627,113 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
       expect(replaced.body.state).toBe("awaiting_dictamen");
       // The removed one is out of the protocolo.
       expect((await t.apis[1]!.get(`/api/protocolos/${t.id}`)).status).toBe(404);
+    });
+
+    it("tells jefes, sinodales, the team and personal at each step, with links that fit each reader", async () => {
+      const t = await reviewing();
+      const staffId = (await prisma.user.findFirstOrThrow({ where: { type: "PERSONAL_CATT" } })).id;
+      // Personal confirmed the academias: the jefe (not personal) is told; each sinodal was named.
+      const [slotOpen] = await told(t.jefe.id, "protocolo.academias_confirmed", 1);
+      expect(slotOpen).toMatchObject({ url: "/sinodales" });
+      for (const m of t.sinodales) {
+        const [named] = await told(m.id, "protocolo.sinodal_assigned");
+        expect(named!.url).toBe("/sinodales");
+        await told(m.id, "protocolo.review_started");
+      }
+      // The student never learns who the sinodales are.
+      await notTold(t.ana.id, "protocolo.sinodal_assigned");
+      expect((await told(t.ana.id, "protocolo.review_started"))[0]!.url).toBe("/protocolo");
+      await told(t.dir.id, "protocolo.review_started");
+      // Personal started it themselves: not told.
+      await notTold(staffId, "protocolo.review_started");
+
+      // Evaluations: personal hears each one, and that all three are in.
+      await evaluate(t.apis[0]!, t.id, "approve");
+      await evaluate(t.apis[1]!, t.id, "reject");
+      await evaluate(t.apis[2]!, t.id, "approve");
+      await told(staffId, "protocolo.evaluation_uploaded", 3);
+      await told(staffId, "protocolo.evaluations_complete");
+      await notTold(t.ana.id, "protocolo.evaluation_uploaded");
+      await notTold(t.sinodales[0]!.id, "protocolo.evaluation_uploaded");
+
+      // The dictamen goes to students, directores and sinodales; the actor (personal) is excluded.
+      await dictamen(t.staff, t.id, "Falta metodología");
+      const [rejected] = await told(t.ana.id, "protocolo.dictamen_rejected");
+      expect(rejected).toMatchObject({
+        title: "Dictamen: el protocolo debe reestructurarse",
+        body: "Original. Motivo: Falta metodología",
+        url: "/protocolo",
+      });
+      await told(t.dir.id, "protocolo.dictamen_rejected");
+      await told(t.sinodales[1]!.id, "protocolo.dictamen_rejected");
+      await notTold(staffId, "protocolo.dictamen_rejected");
+
+      // Second round: restructuring sends it back to the sinodales, directores and personal.
+      const fresh = await file(t.ana.api, "formato2");
+      await t.ana.api.put(`/api/protocolos/${t.id}/formato`, { archivoId: fresh.body.id });
+      expect((await t.ana.api.post(`/api/protocolos/${t.id}/restructure`)).status).toBe(201);
+      await told(t.dir.id, "protocolo.restructured");
+      await told(staffId, "protocolo.restructured");
+      await told(t.sinodales[0]!.id, "protocolo.restructured");
+      await notTold(t.ana.id, "protocolo.restructured");
+
+      // Removing a sinodal tells only them.
+      await t.j.post(slot(t.id, 3, "unassign"));
+      expect((await told(t.sinodales[2]!.id, "protocolo.sinodal_removed"))[0]!.title).toBe(
+        "Ya no eres sinodal de un protocolo",
+      );
+    });
+
+    it("reminds sinodales the day before the due date and, with personal, once it is overdue", async () => {
+      const t = await reviewing(); // started Fri 20 Feb 2026: due Fri 27 Feb
+      const staffId = (await prisma.user.findFirstOrThrow({ where: { type: "PERSONAL_CATT" } })).id;
+      const scan = () => app.get(SchedulerService).run("protocolo.review-deadlines");
+      await scan(); // nothing is due yet
+      await notTold(t.sinodales[0]!.id, "protocolo.review_due");
+
+      // The first sinodal already evaluated: only the other two are reminded.
+      await evaluate(t.apis[0]!, t.id, "approve");
+      await t.cal.at("2026-02-26"); // the day before
+      await scan();
+      await told(t.sinodales[1]!.id, "protocolo.review_due");
+      await told(t.sinodales[2]!.id, "protocolo.review_due");
+      await notTold(t.sinodales[0]!.id, "protocolo.review_due");
+      await notTold(staffId, "protocolo.review_due");
+      await notTold(t.ana.id, "protocolo.review_due");
+      expect((await told(t.sinodales[1]!.id, "protocolo.review_due"))[0]).toMatchObject({
+        title: "Mañana vence tu evaluación de un protocolo",
+        url: "/sinodales",
+      });
+      // Running again the same day changes nothing.
+      await scan();
+      await scan();
+      await told(t.sinodales[1]!.id, "protocolo.review_due");
+
+      // Overdue: the two sinodales and personal (one entry per late slot), once.
+      await t.cal.at("2026-03-02");
+      await scan();
+      await scan();
+      await told(t.sinodales[2]!.id, "protocolo.review_overdue");
+      await notTold(t.sinodales[0]!.id, "protocolo.review_overdue");
+      const late = await told(staffId, "protocolo.review_overdue", 2);
+      expect(late[0]!.title).toBe("Una evaluación de sinodal está vencida");
+      expect((await told(t.sinodales[1]!.id, "protocolo.review_overdue"))[0]!.title).toBe(
+        "Tu evaluación de un protocolo está vencida",
+      );
+    });
+
+    it("moving the demo clock runs the scanners without waiting for the schedule", async () => {
+      const t = await reviewing();
+      await t.cal.at("2026-02-26");
+      // The queue hands the job to the API shortly (polling); wait longer than for plain events.
+      for (let n = 0; n < 300; n++) {
+        if (
+          (await notifications(t.sinodales[0]!.id)).some((x) => x.type === "protocolo.review_due")
+        )
+          break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      await told(t.sinodales[0]!.id, "protocolo.review_due");
     });
 
     /** Personal can also remove, but not someone who already uploaded. */

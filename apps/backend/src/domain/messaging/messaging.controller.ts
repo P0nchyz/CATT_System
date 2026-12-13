@@ -101,6 +101,17 @@ export class MessagingController {
     return asHttp(() => this.messaging.remove(me.userId, id));
   }
 
+  @ApiOperation({ summary: "I have read the conversation up to now (participants only)" })
+  @ApiCreatedResponse({ schema: zodSchema(conversationDetailSchema) })
+  @Post("conversations/:id/read")
+  async read(
+    @Param("id", ParseUUIDPipe) id: string,
+    @CurrentUser() me: AuthContext,
+  ): Promise<ConversationDetail> {
+    await asHttp(() => this.messaging.markRead(me.userId, id));
+    return asHttp(() => this.messaging.get(id, me));
+  }
+
   @ApiOperation({ summary: "Close the conversation (read-only from then on)" })
   @Post("conversations/:id/close")
   async close(

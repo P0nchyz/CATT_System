@@ -9,6 +9,7 @@ import { CalendarModule } from "./domain/calendar/index.js";
 import { ArchivoModule } from "./domain/archivo/index.js";
 import { AuthModule } from "./domain/auth/index.js";
 import { MessagingModule } from "./domain/messaging/index.js";
+import { NotificationModule } from "./domain/notification/index.js";
 import { ProfileModule } from "./domain/profile/index.js";
 import { PropuestaModule } from "./domain/propuesta/index.js";
 import { ProtocoloModule } from "./domain/protocolo/index.js";
@@ -21,6 +22,8 @@ import { HttpModule } from "./shared/http/index.js";
 import { LoggingModule } from "./shared/logging/index.js";
 import { SecurityModule } from "./shared/security/index.js";
 import { StorageModule } from "./shared/storage/index.js";
+import { RealtimeModule } from "./shared/realtime/index.js";
+import { SchedulerModule } from "./shared/scheduler/index.js";
 import { QueueModule } from "./shared/event-bus/index.js";
 
 @Module({
@@ -36,12 +39,15 @@ import { QueueModule } from "./shared/event-bus/index.js";
     EventsModule,
     HttpModule,
     SecurityModule,
+    RealtimeModule,
+    SchedulerModule,
     AuthModule,
     RegistrationModule,
     AdminModule,
     AcademiaModule,
     ArchivoModule,
     CalendarModule,
+    NotificationModule,
     MessagingModule,
     ProfileModule,
     PropuestaModule,

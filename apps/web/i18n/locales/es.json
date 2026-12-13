@@ -29,7 +29,8 @@
     "sinodales": "Sinodales",
     "profile": "Mi perfil",
     "propuestas": "Propuestas",
-    "mensajes": "Mensajes"
+    "mensajes": "Mensajes",
+    "notificaciones": "Notificaciones"
   },
   "home": {
     "title": "Sistema de gestión de Trabajos Terminales",
@@ -526,6 +527,27 @@
     "text": "Mensaje",
     "edit": "Editar",
     "attach": "Adjuntar archivo (PDF o imagen)",
-    "send": "Enviar"
+    "send": "Enviar",
+    "unread": "{n} sin leer"
+  },
+  "notifications": {
+    "title": "Notificaciones",
+    "none": "No tienes notificaciones.",
+    "onlyUnread": "Solo las no leídas",
+    "markAll": "Marcar todas como leídas",
+    "more": "Ver anteriores",
+    "unread": "Sin leer",
+    "count": "{n} nuevos"
+  },
+  "push": {
+    "title": "Avisos en el navegador",
+    "enable": "Activar en este navegador",
+    "disable": "Desactivar en este navegador",
+    "states": {
+      "off": "Recibe un aviso del sistema cuando tengas una notificación nueva y no tengas el sitio abierto.",
+      "on": "Este navegador te avisa cuando hay una notificación nueva y no tienes el sitio abierto.",
+      "denied": "El navegador bloqueó los avisos de este sitio. Permítelos en la configuración del navegador para activarlos.",
+      "unsupported": "Este navegador no admite avisos (se necesita una conexión segura o localhost). En iPhone, instala primero el sitio en la pantalla de inicio."
+    }
   }
 }

@@ -6,6 +6,16 @@ const { clock, refresh: refreshClock } = useClock();
 // Per page load and on login/logout; the clock page refreshes it after changes.
 await callOnce("clock", refreshClock);
 watch(() => user.value?.id, refreshClock);
+
+const { unread, refreshCount, onEvent } = useNotifications();
+useRealtime(onEvent, () => !!usable.value);
+onMounted(() => {
+  watch(
+    () => !!usable.value,
+    (v) => v && void refreshCount(),
+    { immediate: true },
+  );
+});
 </script>
 
 <template>
@@ -36,6 +46,12 @@ watch(() => user.value?.id, refreshClock);
           </li>
           <li>
             <NuxtLink to="/mensajes">{{ $t("nav.mensajes") }}</NuxtLink>
+          </li>
+          <li>
+            <NuxtLink to="/notificaciones">
+              {{ $t("nav.notificaciones") }}
+              <span v-if="unread > 0">({{ unread }})</span>
+            </NuxtLink>
           </li>
           <li>
             <NuxtLink to="/academias">{{ $t("nav.academias") }}</NuxtLink>

@@ -11,7 +11,7 @@ const { data, refresh } = await useAsyncData(
   () => api<ConversationList>(all.value ? "/conversations/all" : "/conversations"),
   { watch: [all] },
 );
-useMessageSocket((e) => {
+useRealtime((e) => {
   if (
     e.type === "conversation.opened" ||
     e.type === "conversation.closed" ||
@@ -37,6 +37,7 @@ const names = (c: ConversationSummary) =>
       <li v-for="c in data.items" :key="c.id">
         <NuxtLink :to="`/mensajes/${c.id}`">{{ names(c) }}</NuxtLink>
         — {{ $t(`messages.states.${c.state}`) }}
+        <strong v-if="c.unreadCount > 0">{{ $t("messages.unread", { n: c.unreadCount }) }}</strong>
       </li>
     </ul>
   </PageSection>

@@ -19,6 +19,7 @@ import {
 } from "@CATT_System/contracts";
 import { zodSchema } from "../../shared/docs/index.js";
 import { ClockService } from "../../shared/clock/index.js";
+import { SchedulerService } from "../../shared/scheduler/index.js";
 import { CurrentUser, Roles, type AuthContext } from "../../shared/security/index.js";
 import { asHttp } from "./calendar.errors.js";
 import { CalendarService } from "./calendar.service.js";
@@ -31,6 +32,7 @@ export class AdminCalendarController {
   constructor(
     private readonly calendar: CalendarService,
     private readonly clock: ClockService,
+    private readonly scheduler: SchedulerService,
   ) {}
 
   @ApiOperation({ summary: "Create a period" })
@@ -102,6 +104,8 @@ export class AdminCalendarController {
   async simulate(@Body() body: unknown, @CurrentUser() me: AuthContext) {
     this.requireDemo();
     await this.clock.simulate(me.userId, setClockRequestSchema.parse(body).date);
+    // What is due changes with the date: check now instead of waiting for the next day.
+    await this.scheduler.runAllSoon();
   }
 
   @ApiOperation({ summary: "Demo: back to the real date" })
@@ -110,6 +114,7 @@ export class AdminCalendarController {
   async resetClock(@CurrentUser() me: AuthContext) {
     this.requireDemo();
     await this.clock.reset(me.userId);
+    await this.scheduler.runAllSoon();
   }
 
   private requireDemo() {
