@@ -105,6 +105,14 @@ enum ProtocoloState {
   AWAITING_DICTAMEN
   RESTRUCTURING
   AWAITING_START
+  /// Placed in a group that is still a draft.
+  GROUP_ASSIGNED
+  /// Running the stage of its group.
+  TT_I
+  TT_II
+  TT_R
+  /// Every stage it had left is finalized.
+  CLOSED
   CANCELED
 
   @@map("protocolo_state")
@@ -145,6 +153,11 @@ model User {
   avatar            Archivo?                  @relation("UserAvatar", fields: [avatarId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   conversations     ConversationParticipant[]
   messages          Message[]
+  canalItems        CanalItem[]
+  canalComentarios  CanalComentario[]
+  canalEntregas     CanalEntrega[]
+  canalAsistencias  CanalAsistencia[]
+  canalCalificadas  CanalCalificacion[]       @relation("CanalGradedBy")
   notifications     Notification[]
   pushSubscriptions PushSubscription[]
   alumno            Alumno?
@@ -232,13 +245,15 @@ model UserSocial {
 model Profesor {
   userId String @id @map("user_id") @db.Uuid
 
-  jefeDe       Academia?           @relation("AcademiaJefe")
-  membresias   AcademiaMiembro[]
-  directorDe   ProtocoloDirector[]
-  sinodalDe    SinodalSlot[]
-  ofrecido     SinodalVoluntario[]
-  propuestas   PropuestaProfesor[]
-  evaluaciones SinodalEvaluacion[]
+  jefeDe        Academia?           @relation("AcademiaJefe")
+  membresias    AcademiaMiembro[]
+  directorDe    ProtocoloDirector[]
+  sinodalDe     SinodalSlot[]
+  ofrecido      SinodalVoluntario[]
+  propuestas    PropuestaProfesor[]
+  evaluaciones  SinodalEvaluacion[]
+  titularDe     Grupo[]
+  seguimientoDe Ejecucion[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
@@ -289,9 +304,11 @@ model Alumno {
   userId       String @id @map("user_id") @db.Uuid
   numeroBoleta String @unique @map("numero_boleta")
 
-  protocolos   ProtocoloMiembro[]
-  consultas    Consulta[]
-  invitaciones ProtocoloInvitacion[]
+  protocolos     ProtocoloMiembro[]
+  intentos       Intento[]
+  calificaciones CanalCalificacion[]
+  consultas      Consulta[]
+  invitaciones   ProtocoloInvitacion[]
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
@@ -349,6 +366,7 @@ model Periodo {
 
   events     CalendarEvent[]
   protocolos Protocolo[]
+  grupos     Grupo[]
 
   @@unique([year, term])
   @@map("periodos")
@@ -385,18 +403,20 @@ model Archivo {
   uploadedById String   @map("uploaded_by_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  uploadedBy       User                      @relation(fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  formatoDe        Protocolo?
-  externoCv        DirectorExterno?          @relation("ExternoCv")
-  externoCedula    DirectorExterno?          @relation("ExternoCedula")
-  solicitudCv      SolicitudDirectorExterno? @relation("SolicitudCv")
-  solicitudCedula  SolicitudDirectorExterno? @relation("SolicitudCedula")
-  formatoAnterior  ProtocoloFormatoAnterior?
-  avatarDe         User?                     @relation("UserAvatar")
-  propuestaArchivo PropuestaArchivo?
-  mensajeAdjunto   MessageAttachment?
-  evaluacion       SinodalEvaluacion?
-  dictamen         ProtocoloDictamen?
+  uploadedBy          User                      @relation(fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  formatoDe           Protocolo?
+  externoCv           DirectorExterno?          @relation("ExternoCv")
+  externoCedula       DirectorExterno?          @relation("ExternoCedula")
+  solicitudCv         SolicitudDirectorExterno? @relation("SolicitudCv")
+  solicitudCedula     SolicitudDirectorExterno? @relation("SolicitudCedula")
+  formatoAnterior     ProtocoloFormatoAnterior?
+  avatarDe            User?                     @relation("UserAvatar")
+  propuestaArchivo    PropuestaArchivo?
+  mensajeAdjunto      MessageAttachment?
+  canalAdjunto        CanalItemArchivo?
+  canalEntregaAdjunto CanalEntregaArchivo?
+  evaluacion          SinodalEvaluacion?
+  dictamen            ProtocoloDictamen?
 
   @@index([uploadedById])
   @@map("archivos")
@@ -426,6 +446,7 @@ model Protocolo {
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  ejecuciones        Ejecucion[]
   periodo            Periodo?                   @relation(fields: [periodoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   formato            Archivo?                   @relation(fields: [formatoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   miembros           ProtocoloMiembro[]
@@ -765,6 +786,8 @@ model Consulta {
 
 enum ConversationKind {
   DIRECT
+  /// The chat of an execution: its alumnos and directores.
+  CHANNEL
 
   @@map("conversation_kind")
 }
@@ -882,4 +905,303 @@ model PushSubscription {
 
   @@index([userId])
   @@map("push_subscriptions")
+}
+
+/// The TT stage a group tracks (TT-I, TT-II, TT-R).
+enum TtStage {
+  TT_I
+  TT_II
+  TT_R
+
+  @@map("tt_stage")
+}
+
+enum GrupoState {
+  DRAFT
+  PUBLISHED
+
+  @@map("grupo_state")
+}
+
+enum EjecucionState {
+  /// Placed in a group that is not published yet.
+  ASSIGNED
+  IN_PROGRESS
+  FINALIZED
+
+  @@map("ejecucion_state")
+}
+
+/// A class of one stage in one period, headed by a profesor_titular. Its only job is to set the
+/// titular and the stage: the protocolos in it have nothing to do with each other. The code is free
+/// text, unique ignoring case (unique index on lower(code) in the migration).
+model Grupo {
+  id        String     @id @default(uuid(7)) @db.Uuid
+  code      String
+  stage     TtStage
+  periodoId String     @map("periodo_id") @db.Uuid
+  /// Inside the period (checked by the service); ends on or after it starts (CHECK in the migration).
+  startsOn  DateTime   @map("starts_on") @db.Date
+  endsOn    DateTime   @map("ends_on") @db.Date
+  titularId String     @map("titular_id") @db.Uuid
+  state     GrupoState @default(DRAFT)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  periodo     Periodo     @relation(fields: [periodoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  titular     Profesor    @relation(fields: [titularId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+  ejecuciones Ejecucion[]
+
+  @@index([periodoId])
+  @@index([titularId])
+  @@map("grupos")
+}
+
+/// One protocolo running one stage in one group, with its profesor_seguimiento. The channel and the
+/// grades belong to it. At most one is unfinished per protocolo, and a protocolo runs a stage once
+/// (partial unique index and unique constraint).
+model Ejecucion {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  grupoId       String         @map("grupo_id") @db.Uuid
+  protocoloId   String         @map("protocolo_id") @db.Uuid
+  /// Copy of the group's stage (a group with executions keeps its stage).
+  stage         TtStage
+  seguimientoId String         @map("seguimiento_id") @db.Uuid
+  state         EjecucionState @default(ASSIGNED)
+  assignedAt    DateTime       @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  startedAt     DateTime?      @map("started_at") @db.Timestamptz(6)
+  finalizedAt   DateTime?      @map("finalized_at") @db.Timestamptz(6)
+
+  grupo       Grupo       @relation(fields: [grupoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  protocolo   Protocolo   @relation(fields: [protocoloId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  seguimiento Profesor    @relation(fields: [seguimientoId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+  intentos    Intento[]
+  canalItems  CanalItem[]
+
+  @@unique([protocoloId, stage])
+  @@index([grupoId])
+  @@index([seguimientoId])
+  @@map("ejecuciones")
+}
+
+/// One alumno in one execution. `passed` is set when the execution is finalized (`finalGrade >= 6`).
+model Intento {
+  ejecucionId       String   @map("ejecucion_id") @db.Uuid
+  alumnoId          String   @map("alumno_id") @db.Uuid
+  /// Integer 0 to 2, entered by the profesor de seguimiento (CHECK in the migration).
+  seguimientoGrade  Int?     @map("seguimiento_grade")
+  /// Integer 0 to 8, entered by a director (CHECK in the migration).
+  presentationGrade Int?     @map("presentation_grade")
+  /// Their sum, an integer 0 to 10, written when the titular finalizes (CHECK in the migration).
+  finalGrade        Int?     @map("final_grade")
+  passed            Boolean?
+
+  ejecucion Ejecucion @relation(fields: [ejecucionId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  alumno    Alumno    @relation(fields: [alumnoId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([ejecucionId, alumnoId])
+  @@index([alumnoId])
+  @@map("intentos")
+}
+
+/// A role in the tracking of a protocolo (the alumnos are implicit: they see everything published).
+enum TtRole {
+  DIRECTOR
+  SINODAL
+  PROFESOR_SEGUIMIENTO
+  PROFESOR_TITULAR
+  ALUMNO
+
+  @@map("tt_role")
+}
+
+enum CanalItemKind {
+  ANNOUNCEMENT
+  ASSIGNMENT
+  MEETING
+
+  @@map("canal_item_kind")
+}
+
+/// A publication in the channel of an execution. The alumnos always see it; `visibleRoles` says
+/// which of the others do, and its author may change that at any time (and always sees it).
+model CanalItem {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  ejecucionId  String        @map("ejecucion_id") @db.Uuid
+  kind         CanalItemKind
+  authorId     String        @map("author_id") @db.Uuid
+  /// The role the author published as (they may hold several).
+  authorRole   TtRole        @map("author_role")
+  title        String
+  body         String
+  visibleRoles TtRole[]      @map("visible_roles")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  editedAt     DateTime?     @map("edited_at") @db.Timestamptz(6)
+
+  ejecucion      Ejecucion           @relation(fields: [ejecucionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  author         User                @relation(fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  archivos       CanalItemArchivo[]
+  comentarios    CanalComentario[]
+  tarea          CanalTarea?
+  reunion        CanalReunion?
+  asistencias    CanalAsistencia[]
+  entrega        CanalEntrega?
+  calificaciones CanalCalificacion[]
+
+  @@index([ejecucionId, createdAt])
+  @@index([authorId])
+  @@map("canal_items")
+}
+
+model CanalItemArchivo {
+  itemId    String @map("item_id") @db.Uuid
+  archivoId String @unique @map("archivo_id") @db.Uuid
+
+  item    CanalItem @relation(fields: [itemId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  archivo Archivo   @relation(fields: [archivoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([itemId, archivoId])
+  @@map("canal_item_archivos")
+}
+
+/// Deleting a comment blanks `body` and sets `deletedAt`; the row stays as a tombstone.
+model CanalComentario {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  itemId    String    @map("item_id") @db.Uuid
+  authorId  String    @map("author_id") @db.Uuid
+  body      String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  editedAt  DateTime? @map("edited_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  item   CanalItem @relation(fields: [itemId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  author User      @relation(fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([itemId, createdAt])
+  @@map("canal_comentarios")
+}
+
+/// What makes an item an assignment. With a rubric, `maxPoints` is the sum of its criteria.
+model CanalTarea {
+  itemId    String    @id @map("item_id") @db.Uuid
+  /// A calendar day, inclusive; handing in later is allowed and marked late.
+  dueOn     DateTime? @map("due_on") @db.Date
+  maxPoints Int?      @map("max_points")
+
+  item      CanalItem       @relation(fields: [itemId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  criterios CanalCriterio[]
+
+  @@map("canal_tareas")
+}
+
+model CanalCriterio {
+  id        String @id @default(uuid(7)) @db.Uuid
+  itemId    String @map("item_id") @db.Uuid
+  position  Int
+  title     String
+  maxPoints Int    @map("max_points")
+
+  tarea          CanalTarea                  @relation(fields: [itemId], references: [itemId], onDelete: Cascade, onUpdate: Restrict)
+  calificaciones CanalCalificacionCriterio[]
+
+  @@unique([itemId, position])
+  @@map("canal_criterios")
+}
+
+/// The team's one hand-in of an assignment; it can be replaced until the assignment is graded.
+/// `submittedOn` is the business day (the clock the demo can move) used to tell if it is late.
+model CanalEntrega {
+  itemId        String   @id @map("item_id") @db.Uuid
+  submittedById String   @map("submitted_by_id") @db.Uuid
+  text          String
+  submittedAt   DateTime @map("submitted_at") @db.Timestamptz(6)
+  submittedOn   DateTime @map("submitted_on") @db.Date
+
+  item        CanalItem             @relation(fields: [itemId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  submittedBy User                  @relation(fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  archivos    CanalEntregaArchivo[]
+
+  @@map("canal_entregas")
+}
+
+model CanalEntregaArchivo {
+  itemId    String @map("item_id") @db.Uuid
+  archivoId String @unique @map("archivo_id") @db.Uuid
+
+  entrega CanalEntrega @relation(fields: [itemId], references: [itemId], onDelete: Cascade, onUpdate: Restrict)
+  archivo Archivo      @relation(fields: [archivoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([itemId, archivoId])
+  @@map("canal_entrega_archivos")
+}
+
+/// One alumno's grade for an assignment (integer points; with a rubric, the sum of its scores).
+model CanalCalificacion {
+  itemId     String   @map("item_id") @db.Uuid
+  alumnoId   String   @map("alumno_id") @db.Uuid
+  points     Int
+  comment    String   @default("")
+  gradedById String   @map("graded_by_id") @db.Uuid
+  gradedAt   DateTime @default(now()) @map("graded_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  item      CanalItem                   @relation(fields: [itemId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  alumno    Alumno                      @relation(fields: [alumnoId], references: [userId], onDelete: Restrict, onUpdate: Restrict)
+  gradedBy  User                        @relation("CanalGradedBy", fields: [gradedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  criterios CanalCalificacionCriterio[]
+
+  @@id([itemId, alumnoId])
+  @@map("canal_calificaciones")
+}
+
+model CanalCalificacionCriterio {
+  itemId     String @map("item_id") @db.Uuid
+  alumnoId   String @map("alumno_id") @db.Uuid
+  criterioId String @map("criterio_id") @db.Uuid
+  points     Int
+
+  calificacion CanalCalificacion @relation(fields: [itemId, alumnoId], references: [itemId, alumnoId], onDelete: Cascade, onUpdate: Restrict)
+  criterio     CanalCriterio     @relation(fields: [criterioId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([itemId, alumnoId, criterioId])
+  @@map("canal_calificacion_criterios")
+}
+
+enum AsistenciaStatus {
+  PRESENT
+  ABSENT
+  EXCUSED
+
+  @@map("asistencia_status")
+}
+
+/// What makes an item a meeting: a day and a time (the institution's clock, "HH:MM") and a place or link.
+model CanalReunion {
+  itemId       String   @id @map("item_id") @db.Uuid
+  heldOn       DateTime @map("held_on") @db.Date
+  heldAt       String   @map("held_at")
+  place        String   @default("")
+  /// Who is invited: everyone holding one of these roles (any role, alumnos included).
+  invitedRoles TtRole[] @map("invited_roles")
+
+  item CanalItem @relation(fields: [itemId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@map("canal_reuniones")
+}
+
+/// Attendance, recorded by the author of the meeting.
+model CanalAsistencia {
+  itemId     String            @map("item_id") @db.Uuid
+  userId     String            @map("user_id") @db.Uuid
+  /// Recorded by the author of the meeting; null until then.
+  status     AsistenciaStatus?
+  /// The invitee's own answer.
+  willAttend Boolean?          @map("will_attend")
+  markedAt   DateTime          @default(now()) @map("marked_at") @db.Timestamptz(6)
+
+  item CanalItem @relation(fields: [itemId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  user User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([itemId, userId])
+  @@map("canal_asistencias")
 }

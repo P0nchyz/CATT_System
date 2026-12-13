@@ -126,10 +126,30 @@ export class MessagingService {
   // ---------------------------------------------------- called by other domains
 
   /** Opens (once) the direct conversation of an accepted request. Call `announce` after commit. */
-  async openDirect(
+  openDirect(
     tx: Prisma.TransactionClient,
     origin: { type: string; id: string },
     userIds: [string, string],
+    actorId: string,
+  ): Promise<string> {
+    return this.open(tx, "DIRECT", origin, userIds, actorId);
+  }
+
+  /** Opens (once) a conversation of several people, e.g. the chat of a channel. */
+  openChannel(
+    tx: Prisma.TransactionClient,
+    origin: { type: string; id: string },
+    userIds: string[],
+    actorId: string,
+  ): Promise<string> {
+    return this.open(tx, "CHANNEL", origin, userIds, actorId);
+  }
+
+  private async open(
+    tx: Prisma.TransactionClient,
+    kind: "DIRECT" | "CHANNEL",
+    origin: { type: string; id: string },
+    userIds: string[],
     actorId: string,
   ): Promise<string> {
     const existing = await tx.conversation.findUnique({
@@ -138,10 +158,10 @@ export class MessagingService {
     if (existing) return existing.id;
     const c = await tx.conversation.create({
       data: {
-        kind: "DIRECT",
+        kind,
         originType: origin.type,
         originId: origin.id,
-        participants: { create: userIds.map((userId) => ({ userId })) },
+        participants: { create: [...new Set(userIds)].map((userId) => ({ userId })) },
       },
     });
     await this.record(tx, actorId, "conversation.opened", c.id, { origin: origin.type });

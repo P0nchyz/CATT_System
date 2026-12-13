@@ -40,6 +40,7 @@ export const PROTOCOLO_ERROR_CODES = [
   "not_restructuring",
   "no_changes",
   "propuesta_invalid",
+  "track_mismatch",
 ] as const;
 export type ProtocoloErrorCode = (typeof PROTOCOLO_ERROR_CODES)[number];
 
@@ -84,6 +85,7 @@ const STATUS: Record<ProtocoloErrorCode, Mapped> = {
   not_restructuring: [409, "conflict"],
   no_changes: [409, "conflict"],
   propuesta_invalid: [409, "conflict"],
+  track_mismatch: [409, "conflict"],
 };
 
 /** Business-rule violation. `detail` on the HTTP error carries the code for the client. */

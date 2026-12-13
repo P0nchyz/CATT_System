@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { archivoSchema } from "./archivos.js";
 import { boletaSchema, phoneSchema } from "./identity.js";
+import { ejecucionRefSchema, personRefSchema, trackSchema } from "./tt.js";
 
 export const PROTOCOLO_TITLE_MAX = 200;
 export const PROTOCOLO_DESCRIPTION_MAX = 4000;
@@ -15,6 +16,11 @@ export const PROTOCOLO_STATES = [
   "awaiting_dictamen",
   "restructuring",
   "awaiting_start",
+  "group_assigned",
+  "tt_i",
+  "tt_ii",
+  "tt_r",
+  "closed",
   "canceled",
 ] as const;
 export type ProtocoloState = (typeof PROTOCOLO_STATES)[number];
@@ -128,13 +134,6 @@ export const protocoloEventoSchema = z.object({
 export type ProtocoloEvento = z.infer<typeof protocoloEventoSchema>;
 
 export const SINODAL_SLOTS = [1, 2, 3] as const;
-const personRefSchema = z.object({
-  userId: z.string(),
-  name: z.string(),
-  lastName: z.string(),
-  secondLastName: z.string().nullable(),
-});
-export type PersonRef = z.infer<typeof personRefSchema>;
 
 /** One of the three sinodal places. Shown to personal, the jefes and the slot's own profesores. */
 export const sinodalSlotSchema = z.object({
@@ -185,6 +184,10 @@ export const protocoloDetailSchema = z.object({
   title: z.string(),
   description: z.string(),
   state: z.enum(PROTOCOLO_STATES),
+  /** `recovery` when its students come from a failed TT-II or TT-R (they all share a track). */
+  track: trackSchema,
+  /** The stages it has been placed in, oldest first. */
+  ejecuciones: z.array(ejecucionRefSchema),
   round: z.number().int(),
   publicId: z.string().nullable(),
   /** The profesor proposal this draft implements. */
@@ -221,6 +224,7 @@ export const protocoloSummarySchema = z.object({
   id: z.string(),
   title: z.string(),
   state: z.enum(PROTOCOLO_STATES),
+  track: trackSchema,
   publicId: z.string().nullable(),
   miembros: z.array(alumnoRefSchema),
 });

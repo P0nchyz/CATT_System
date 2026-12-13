@@ -211,6 +211,47 @@ export function registerProtocoloNotifications(
     url: sinodalUrl,
   });
 
+  // Groups: placement and the start of a stage. The event carries the group's code and the stage.
+  const where = (e: DomainEvent) => `${String(e.data.stage)} (grupo ${String(e.data.code)})`;
+  const placed = anyOf(team, directores, only("seguimientoId"), only("titularId"));
+  const placedTitle = (verb: string) => (e: DomainEvent, _actor: string, to: Recipient) =>
+    to.userId === e.data.seguimientoId
+      ? `Eres profesor de seguimiento de un protocolo en ${where(e)}`
+      : to.userId === e.data.titularId
+        ? `Un protocolo ${verb} a tu grupo ${String(e.data.code)}`
+        : `Tu protocolo ${verb} a ${where(e)}`;
+  say({ kind: "group_assigned", who: placed, title: placedTitle("fue asignado") });
+  say({ kind: "group_changed", who: placed, title: placedTitle("pasó") });
+  say({
+    kind: "group_removed",
+    who: placed,
+    title: (e, _actor, to) =>
+      to.userId === e.data.seguimientoId || to.userId === e.data.titularId
+        ? `Un protocolo ya no está en el grupo ${String(e.data.code)}`
+        : `Tu protocolo ya no está asignado a un grupo`,
+  });
+  say({
+    kind: "stage_started",
+    who: anyOf(team, directores, sinodales, only("seguimientoId")),
+    title: (e) => `Comenzó ${where(e)} del protocolo`,
+  });
+  say({
+    kind: "stage_finalized",
+    who: anyOf(team, directores, sinodales, only("seguimientoId"), only("titularId")),
+    title: (e) => `Terminó ${where(e)} del protocolo`,
+  });
+  say({
+    kind: "seguimiento_named",
+    who: only("profesorId"),
+    title: (e) => `Eres profesor de seguimiento de un protocolo en el grupo ${String(e.data.code)}`,
+  });
+  say({
+    kind: "seguimiento_removed",
+    who: only("profesorId"),
+    title: (e) =>
+      `Ya no eres profesor de seguimiento de un protocolo del grupo ${String(e.data.code)}`,
+  });
+
   // Scheduled reminders (see `ProtocoloScanners`): once per slot, round and due date.
   const reminderKey = (e: DomainEvent) =>
     `${e.type}:${idOf(e)}:${String(e.data.slot)}:${String(e.data.round)}:${String(e.data.dueDate)}`;

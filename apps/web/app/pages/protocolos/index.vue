@@ -35,6 +35,7 @@ const { data } = await useAsyncData(
       <li v-for="p in data.items" :key="p.id">
         <NuxtLink :to="`/protocolos/${p.id}`">{{ p.title }}</NuxtLink>
         — {{ $t(`protocolo.states.${p.state}`) }}
+        <strong v-if="p.track === 'recovery'">· {{ $t("protocolo.recovery") }}</strong>
         <template v-if="p.publicId"> · {{ p.publicId }}</template>
       </li>
     </ul>

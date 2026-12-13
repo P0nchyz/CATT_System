@@ -31,9 +31,21 @@ onMounted(() => {
             <li>
               <NuxtLink to="/admin/profesores">{{ $t("nav.profesores") }}</NuxtLink>
             </li>
+            <li>
+              <NuxtLink to="/admin/grupos">{{ $t("nav.grupos") }}</NuxtLink>
+            </li>
           </template>
           <li v-if="user?.type === 'alumno'">
             <NuxtLink to="/protocolo">{{ $t("nav.protocolo") }}</NuxtLink>
+          </li>
+          <li v-if="user?.type !== 'personal_catt'">
+            <NuxtLink to="/canal">{{ $t("nav.canal") }}</NuxtLink>
+          </li>
+          <li v-if="user?.type !== 'personal_catt'">
+            <NuxtLink to="/agenda">{{ $t("nav.agenda") }}</NuxtLink>
+          </li>
+          <li v-if="user?.type === 'profesor'">
+            <NuxtLink to="/grupos">{{ $t("nav.misGrupos") }}</NuxtLink>
           </li>
           <li v-if="user?.type === 'profesor'">
             <NuxtLink to="/sinodales">{{ $t("nav.sinodales") }}</NuxtLink>

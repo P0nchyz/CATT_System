@@ -1496,13 +1496,22 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
 
     it("an approved dictamen sends the protocolo to await its start; students download it", async () => {
       const t = await reviewing();
+      // Until the dictamen, the students do not see who the sinodales are.
+      expect((await t.ana.api.get(`/api/protocolos/${t.id}`)).body.sinodales).toEqual([]);
       for (const b of t.apis) await evaluate(b, t.id, "approve");
+      expect((await t.ana.api.get(`/api/protocolos/${t.id}`)).body.sinodales).toEqual([]);
       expect((await dictamen(t.ana.api, t.id)).status).toBe(403);
       const done = await dictamen(t.staff, t.id);
       expect(done.body.state).toBe("awaiting_start");
       expect(done.body.dictamenes).toMatchObject([{ round: 1, approved: true, reason: null }]);
       const student = (await t.ana.api.get(`/api/protocolos/${t.id}`)).body;
       expect(student.dictamenes).toHaveLength(1);
+      // After the dictamen everyone who sees the protocolo sees its sinodales (not the volunteers).
+      const names = student.sinodales.map((s: { sinodal: { userId: string } }) => s.sinodal.userId);
+      expect(names.sort()).toEqual(t.sinodales.map((m: { id: string }) => m.id).sort());
+      expect(
+        student.sinodales.every((s: { volunteers: unknown[] }) => s.volunteers.length === 0),
+      ).toBe(true);
       expect(
         (await t.ana.api.get(`/api/archivos/${student.dictamenes[0].archivo.id}`)).status,
       ).toBe(200);

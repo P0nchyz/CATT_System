@@ -13,6 +13,7 @@ const fullName = (p: { name: string; lastName: string; secondLastName: string | 
       {{ $t("protocolo.state") }}: <strong>{{ $t(`protocolo.states.${protocolo.state}`) }}</strong>
       <template v-if="protocolo.publicId"> · {{ protocolo.publicId }}</template>
       <template v-if="protocolo.periodo"> · {{ protocolo.periodo.label }}</template>
+      <strong v-if="protocolo.track === 'recovery'"> · {{ $t("protocolo.recovery") }}</strong>
     </p>
     <p v-if="protocolo.description">{{ protocolo.description }}</p>
     <p v-if="protocolo.formato">
@@ -26,6 +27,21 @@ const fullName = (p: { name: string; lastName: string; secondLastName: string | 
         protocolo.propuesta.title
       }}</NuxtLink>
     </p>
+
+    <template v-if="protocolo.ejecuciones.length">
+      <h2>{{ $t("protocolo.ejecuciones") }}</h2>
+      <ul>
+        <li v-for="e in protocolo.ejecuciones" :key="e.id">
+          {{ $t(`grupos.stages.${e.stage}`) }} · {{ $t("grupos.group") }} {{ e.grupo.code }} ·
+          {{ e.grupo.startsOn }} — {{ e.grupo.endsOn }} ·
+          {{ $t(`grupos.ejecucionStates.${e.state}`) }} ·
+          <NuxtLink :to="`/canal/${e.id}`">{{ $t("canal.open") }}</NuxtLink>
+          <br />
+          {{ $t("grupos.titular") }}: {{ fullName(e.titular) }} · {{ $t("grupos.seguimiento") }}:
+          {{ fullName(e.seguimiento) }}
+        </li>
+      </ul>
+    </template>
 
     <h2>{{ $t("protocolo.miembros") }}</h2>
     <ul>

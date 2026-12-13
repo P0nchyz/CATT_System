@@ -11,7 +11,7 @@ export const MESSAGES_PAGE_SIZE = 50;
 export const STAFF_ACCESS_NOTICE =
   "El personal del CATT puede leer cualquier conversación, y cada lectura queda registrada.";
 
-export const CONVERSATION_KINDS = ["direct"] as const;
+export const CONVERSATION_KINDS = ["direct", "channel"] as const;
 export const CONVERSATION_STATES = ["open", "closed"] as const;
 
 export const sendMessageRequestSchema = z

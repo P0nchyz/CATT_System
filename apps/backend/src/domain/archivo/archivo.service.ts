@@ -34,6 +34,29 @@ function imageType(b: Buffer): string | null {
   return null;
 }
 
+/**
+ * What a channel document is, from its first bytes: a PDF, an image, a zip container (zip, and the
+ * current Office and OpenDocument files, which are zips), a legacy Office file, or plain text
+ * (valid UTF-8 with no control bytes). Null for anything else.
+ */
+function documentType(b: Buffer): string | null {
+  if (b.subarray(0, 1024).includes(PDF_MAGIC)) return PDF;
+  const image = imageType(b);
+  if (image) return image;
+  if (b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04) {
+    return "application/zip";
+  }
+  if (b.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))) {
+    return "application/x-cfb";
+  }
+  const head = b.subarray(0, 8192);
+  const text = head.every((c) => c >= 0x20 || c === 0x09 || c === 0x0a || c === 0x0d || c >= 0x80);
+  if (text && !new TextDecoder("utf-8").decode(head, { stream: true }).includes("\uFFFD")) {
+    return "text/plain";
+  }
+  return null;
+}
+
 const invalid = (title: string) => new ApiHttpException(400, "validation_failed", title);
 
 /** Names come from the browser: keep the base name, drop control characters, cap the length. */
@@ -88,6 +111,12 @@ export class ArchivoService {
     if (kind === "image") {
       const detected = imageType(buffer);
       if (!detected) throw invalid("La imagen debe ser PNG, JPEG o WebP");
+      contentType = detected;
+    } else if (kind === "document") {
+      const detected = documentType(buffer);
+      if (!detected) {
+        throw invalid("El archivo debe ser PDF, imagen, Office, zip o texto");
+      }
       contentType = detected;
     } else if (!buffer.subarray(0, 1024).includes(PDF_MAGIC)) {
       throw invalid("El archivo debe ser un PDF");

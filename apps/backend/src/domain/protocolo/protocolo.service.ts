@@ -23,7 +23,9 @@ import { NotificationRegistry } from "../notification/index.js";
 import { CalendarService } from "../calendar/index.js";
 import { ProfileService } from "../profile/index.js";
 import { PropuestaError, PropuestaService } from "../propuesta/index.js";
+import { ejecucionInclude, toEjecucionRef } from "./ejecucion-ref.js";
 import { ProtocoloError } from "./protocolo.errors.js";
+import { protocoloTrack, tracksOf, type Track } from "./protocolo.track.js";
 import { registerProtocoloNotifications } from "./protocolo.notifications.js";
 
 /** Who is asking: enough to decide what they may see. */
@@ -66,6 +68,7 @@ const detailInclude = {
     },
   },
   dictamenes: { orderBy: { round: "asc" }, include: { archivo: { select: fileSelect } } },
+  ejecuciones: { orderBy: { assignedAt: "asc" }, include: ejecucionInclude },
 } satisfies Prisma.ProtocoloInclude;
 type ProtocoloRow = Prisma.ProtocoloGetPayload<{ include: typeof detailInclude }>;
 
@@ -173,7 +176,15 @@ export class ProtocoloService {
         ? await this.suggestPublicId(p.periodo?.year)
         : null;
     const { today } = await this.calendar.submissionContext();
-    return toDetail(p, viewer, suggestion, jefeOf, today);
+    const tracks = await this.tracksFor([p]);
+    return toDetail(p, viewer, suggestion, jefeOf, today, tracks);
+  }
+
+  /** Tracks of every member of these protocolos, in one query. */
+  private tracksFor(rows: ProtocoloRow[]) {
+    return tracksOf(this.prisma, [
+      ...new Set(rows.flatMap((p) => p.miembros.map((m) => m.alumnoId))),
+    ]);
   }
 
   /** The academia this profesor heads, if any. */
@@ -196,7 +207,8 @@ export class ProtocoloService {
       orderBy: { createdAt: "desc" },
       include: detailInclude,
     });
-    return { items: rows.map(summary) };
+    const tracks = await this.tracksFor(rows);
+    return { items: rows.map((p) => summary(p, tracks)) };
   }
 
   /** Protocolos where the user is a director. */
@@ -206,7 +218,8 @@ export class ProtocoloService {
       orderBy: { createdAt: "desc" },
       include: detailInclude,
     });
-    return { items: rows.map(summary) };
+    const tracks = await this.tracksFor(rows);
+    return { items: rows.map((p) => summary(p, tracks)) };
   }
 
   async invitationsFor(alumnoId: string): Promise<ProtocoloInvitationList> {
@@ -256,9 +269,14 @@ export class ProtocoloService {
       },
       include: { user: { select: userSelect } },
       orderBy: [{ user: { lastName: "asc" } }, { user: { name: "asc" } }],
-      take: 20,
+      take: 100,
     });
-    return rows.map(alumnoRef);
+    // Only students of the same track can team up.
+    const tracks = await tracksOf(this.prisma, [actorId, ...rows.map((r) => r.userId)]);
+    return rows
+      .filter((r) => tracks.get(r.userId) === tracks.get(actorId))
+      .slice(0, 20)
+      .map(alumnoRef);
   }
 
   /** Active profesores, flagged when they already direct as many protocolos as the period allows. */
@@ -518,6 +536,7 @@ export class ProtocoloService {
         if (await tx.protocoloMiembro.findFirst({ where: { alumnoId, endedAt: null } })) {
           throw fail("target_in_protocolo", "El alumno ya participa en un protocolo");
         }
+        await this.assertSameTrack(tx, id, alumnoId);
         if (
           await tx.protocoloInvitacion.findUnique({
             where: { protocoloId_alumnoId: { protocoloId: id, alumnoId } },
@@ -557,6 +576,7 @@ export class ProtocoloService {
         if (await tx.protocoloMiembro.findFirst({ where: { alumnoId: actorId, endedAt: null } })) {
           throw inAProtocolo();
         }
+        await this.assertSameTrack(tx, id, actorId);
         await tx.protocoloMiembro.create({ data: { protocoloId: id, alumnoId: actorId } });
         // Joining one protocolo rejects every other pending invitation.
         await tx.protocoloInvitacion.deleteMany({ where: { alumnoId: actorId } });
@@ -614,6 +634,7 @@ export class ProtocoloService {
   async submit(actorId: string, id: string) {
     await this.transact(async (tx) => {
       const p = await this.lockDraft(tx, id, actorId);
+      await this.assertSameTrack(tx, id);
       const ctx = await this.calendar.submissionContext();
       if (!ctx.periodo) throw fail("outside_window", "No hay un periodo en curso");
       if (!ctx.windowOpen) {
@@ -694,6 +715,24 @@ export class ProtocoloService {
       throw fail("not_draft", "El protocolo ya no es un borrador");
     }
     return p;
+  }
+
+  /**
+   * Every student of a protocolo is in the same track (normal or recovery). With `alumnoId`, that
+   * student (about to join) must match the current members; without, the members must match each other.
+   */
+  private async assertSameTrack(tx: Prisma.TransactionClient, id: string, alumnoId?: string) {
+    const members = await tx.protocoloMiembro.findMany({
+      where: { protocoloId: id, endedAt: null },
+    });
+    const ids = [...members.map((m) => m.alumnoId), ...(alumnoId ? [alumnoId] : [])];
+    const tracks = await tracksOf(tx, ids);
+    if (new Set(ids.map((x) => tracks.get(x))).size > 1) {
+      throw fail(
+        "track_mismatch",
+        "Todos los integrantes deben estar en la misma vía (normal o recuperación)",
+      );
+    }
   }
 
   private async assertDirectoresShape(input: DirectorInput[]) {
@@ -895,7 +934,11 @@ function canSee(p: ProtocoloRow, viewer: Viewer, jefeOf: string | null) {
       !PRE_CONFIRMATION.includes(p.state) &&
       p.slots.some((x) => x.academiaId === jefeOf)) ||
     p.miembros.some((m) => m.alumnoId === viewer.userId) ||
-    p.directores.some((d) => d.profesorId === viewer.userId || d.externoId === viewer.userId)
+    p.directores.some((d) => d.profesorId === viewer.userId || d.externoId === viewer.userId) ||
+    // Who heads the group and who follows the protocolo in it.
+    p.ejecuciones.some(
+      (e) => e.seguimientoId === viewer.userId || e.grupo.titularId === viewer.userId,
+    )
   );
 }
 
@@ -905,6 +948,7 @@ function toDetail(
   suggestedPublicId: string | null,
   jefeOf: string | null,
   today: string,
+  tracks: Map<string, Track>,
 ): ProtocoloDetail {
   const isMember = p.miembros.some((m) => m.alumnoId === viewer.userId);
   const state: ProtocoloState = lower(p.state);
@@ -913,6 +957,8 @@ function toDetail(
     title: p.title,
     description: p.description,
     state,
+    track: lower(protocoloTrack(p, tracks)),
+    ejecuciones: p.ejecuciones.map(toEjecucionRef),
     round: p.round,
     publicId: p.publicId,
     propuesta: p.propuesta,
@@ -995,7 +1041,8 @@ const person = (u: {
 /**
  * Personal sees every slot, with pre-assigned academias and volunteers. A jefe sees the slots and
  * the volunteers of their own academia. Sinodales and volunteers see who holds each slot.
- * Students and directores see none of it.
+ * Once a dictamen exists, everyone who can see the protocolo sees who its sinodales are (never the
+ * volunteers); before that, students and directores see none of it.
  */
 function sinodalesFor(p: ProtocoloRow, viewer: Viewer, jefeOf: string | null, today: string) {
   const staff = viewer.type === "PERSONAL_CATT";
@@ -1004,7 +1051,10 @@ function sinodalesFor(p: ProtocoloRow, viewer: Viewer, jefeOf: string | null, to
     (x) =>
       x.sinodalId === viewer.userId || x.voluntarios.some((v) => v.profesorId === viewer.userId),
   );
-  if (!staff && !holds && !(isJefe && p.slots.some((x) => x.academiaId === jefeOf))) return [];
+  const decided = p.dictamenes.length > 0;
+  if (!staff && !holds && !decided && !(isJefe && p.slots.some((x) => x.academiaId === jefeOf))) {
+    return [];
+  }
   return p.slots
     .filter((x) => staff || x.academiaId !== null)
     .map((x) => ({
@@ -1051,10 +1101,11 @@ function visibleEvaluations(p: ProtocoloRow, viewer: Viewer) {
   return all.filter((e) => e.round < p.round || mine.evaluaciones.some((m) => m.round === e.round));
 }
 
-const summary = (p: ProtocoloRow) => ({
+const summary = (p: ProtocoloRow, tracks: Map<string, Track>) => ({
   id: p.id,
   title: p.title,
   state: lower(p.state),
+  track: lower(protocoloTrack(p, tracks)),
   publicId: p.publicId,
   miembros: p.miembros.map((m) => alumnoRef(m.alumno)),
 });
