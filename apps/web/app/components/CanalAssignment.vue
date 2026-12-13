@@ -90,7 +90,7 @@ async function grade() {
     <template v-if="assignment.submission">
       <h5>{{ $t("canal.submission") }}</h5>
       <p>
-        {{ fullName(assignment.submission.submittedBy) }} ·
+        <PersonLink :person="assignment.submission.submittedBy" /> ·
         {{ assignment.submission.submittedOn }}
         <strong v-if="assignment.submission.late"> · {{ $t("canal.late") }}</strong>
       </p>
@@ -126,7 +126,9 @@ async function grade() {
       <h5>{{ $t("canal.grades") }}</h5>
       <fieldset v-for="r in rows" :key="r.alumnoId">
         <legend>
-          {{ fullName(assignment.grades.find((g) => g.alumno.userId === r.alumnoId)!.alumno) }}
+          <PersonLink
+            :person="assignment.grades.find((g) => g.alumno.userId === r.alumnoId)!.alumno"
+          />
         </legend>
         <template v-if="assignment.rubric.length">
           <label v-for="c in assignment.rubric" :key="c.id">

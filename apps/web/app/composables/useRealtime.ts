@@ -9,6 +9,13 @@ let socket: WebSocket | null = null;
 let delay = 1000;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+/** Tells the server whether this tab is visible and focused: push goes out when none is. */
+function reportPresence() {
+  if (socket?.readyState !== WebSocket.OPEN) return;
+  const active = document.visibilityState === "visible" && document.hasFocus();
+  socket.send(JSON.stringify({ type: "presence", active }));
+}
+
 function connect() {
   const scheme = location.protocol === "https:" ? "wss" : "ws";
   // The Nuxt dev server does not forward websocket upgrades, so in development the page talks to
@@ -16,7 +23,10 @@ function connect() {
   const host = import.meta.dev ? `${location.hostname}:3000` : location.host;
   const current = new WebSocket(`${scheme}://${host}${SOCKET_PATH}`);
   socket = current;
-  current.onopen = () => (delay = 1000);
+  current.onopen = () => {
+    delay = 1000;
+    reportPresence();
+  };
   current.onmessage = (e) => {
     try {
       const event = JSON.parse(String(e.data)) as SocketEvent;
@@ -35,15 +45,23 @@ function connect() {
   };
 }
 
+const PRESENCE_EVENTS = ["visibilitychange", "focus", "blur"] as const;
+
 function add(listener: Listener) {
   listeners.add(listener);
-  if (!socket && listeners.size === 1) connect();
+  if (!socket && listeners.size === 1) {
+    connect();
+    for (const name of PRESENCE_EVENTS) window.addEventListener(name, reportPresence);
+    document.addEventListener("visibilitychange", reportPresence);
+  }
 }
 
 function remove(listener: Listener) {
   listeners.delete(listener);
   if (listeners.size > 0) return;
   clearTimeout(timer);
+  for (const name of PRESENCE_EVENTS) window.removeEventListener(name, reportPresence);
+  document.removeEventListener("visibilitychange", reportPresence);
   const closing = socket;
   socket = null;
   closing?.close();

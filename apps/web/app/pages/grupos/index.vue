@@ -5,6 +5,7 @@ definePageMeta({ types: ["profesor"] });
 
 const api = useApi();
 const { data } = await useAsyncData("my-grupos", () => api<MyGrupos>("/grupos/mine"));
+useLive(["grupos"], () => refreshNuxtData("my-grupos"));
 </script>
 
 <template>

@@ -209,6 +209,11 @@ export class IdentityService {
       return user;
     });
     this.events.emit({
+      type: "data.changed",
+      recipients: await staffIds(this.prisma),
+      data: { topics: ["admin:users"] },
+    });
+    this.events.emit({
       type: "alumno.registered",
       recipients: [],
       actorId: user.id,
@@ -272,6 +277,24 @@ export class IdentityService {
   /** Also ends every session of the user. */
   disable(actor: Actor, userId: string) {
     return this.transition(actor, userId, "DISABLED", "account.disabled");
+  }
+
+  /**
+   * Personal enables or disables the account of a profesor or an alumno (disabling ends their
+   * sessions). Their duties stay as they are: the caller shows them first.
+   */
+  async setAccountState(actor: Actor, userId: string, status: "ACTIVE" | "DISABLED") {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: { type: true },
+    });
+    if (!user) throw new IdentityError("not_found", "Cuenta no encontrada");
+    if (user.type !== "PROFESOR" && user.type !== "ALUMNO") {
+      throw new IdentityError("wrong_user_type", "Operación no válida para este tipo de usuario");
+    }
+    if (actor === userId)
+      throw new IdentityError("invalid_transition", "No puedes cambiar tu cuenta");
+    return status === "DISABLED" ? this.disable(actor, userId) : this.enable(actor, userId);
   }
 
   enable(actor: Actor, userId: string) {
@@ -473,6 +496,36 @@ export class IdentityService {
       /** Extra writes in the same transaction, after the checks and before the status moves. */
       before?: (tx: Prisma.TransactionClient) => Promise<void>;
     } = {},
+  ) {
+    return this.moved(this.change(actor, userId, to, action, opts));
+  }
+
+  /** Personal's lists of accounts reload when an account changes state. */
+  private async moved<T>(change: Promise<T>): Promise<T> {
+    const result = await change;
+    try {
+      this.events.emit({
+        type: "data.changed",
+        recipients: await staffIds(this.prisma),
+        data: { topics: ["admin:users"] },
+      });
+    } catch {
+      // A list that does not refresh is not worth failing the request.
+    }
+    return result;
+  }
+
+  private change(
+    actor: Actor,
+    userId: string,
+    to: AccountStatus,
+    action: string,
+    opts: {
+      requireType?: UserType;
+      review?: { by: Actor; denialReason?: string };
+      clearReview?: boolean;
+      before?: (tx: Prisma.TransactionClient) => Promise<void>;
+    },
   ) {
     return this.write(async (tx) => {
       const account = await tx.account.findFirst({

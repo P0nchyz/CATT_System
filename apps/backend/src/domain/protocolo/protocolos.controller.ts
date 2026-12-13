@@ -30,6 +30,7 @@ import {
   INVITATION_PAGE_PATH,
   invitationIssuedSchema,
   protocoloListQuerySchema,
+  replaceDirectorRequestSchema,
   rejectFormatRequestSchema,
   type ExternoChoiceList,
   type ExternoLookup,
@@ -299,6 +300,26 @@ export class ProtocolosController {
       link: `${INVITATION_PAGE_PATH}#${i.token}`,
       expiresAt: i.expiresAt.toISOString(),
     };
+  }
+
+  @ApiOperation({ summary: "Put another profesor or externo in the place of a director" })
+  @HttpCode(204)
+  @Roles("PERSONAL_CATT")
+  @Put(":id/directores/:position")
+  async replaceDirector(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("position", ParseIntPipe) position: number,
+    @Body() body: unknown,
+    @CurrentUser() me: AuthContext,
+  ) {
+    await asHttp(() =>
+      this.protocolos.replaceDirector(
+        me.userId,
+        id,
+        position,
+        replaceDirectorRequestSchema.parse(body),
+      ),
+    );
   }
 
   @ApiOperation({ summary: "Format check passed: set the public ID and move on" })

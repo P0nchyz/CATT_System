@@ -53,6 +53,7 @@ async function finalize() {
     await refreshNuxtData();
   }
 }
+useLive([`canal:${props.ejecucionId}`], refresh);
 </script>
 
 <template>
@@ -72,7 +73,7 @@ async function finalize() {
         </thead>
         <tbody>
           <tr v-for="(l, n) in data.lines" :key="l.alumno.userId">
-            <td>{{ fullName(l.alumno) }}</td>
+            <td><PersonLink :person="l.alumno" /></td>
             <td>
               <input
                 v-if="data.canGradeSeguimiento"

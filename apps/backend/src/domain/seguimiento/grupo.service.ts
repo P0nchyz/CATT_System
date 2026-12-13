@@ -22,7 +22,7 @@ import {
   tracksOf,
 } from "../protocolo/index.js";
 import { fail } from "./seguimiento.errors.js";
-import { assertProfesor, STAGE_LABEL, userSelect, ACTIVE_USER } from "./placement.js";
+import { assertPeople, assertProfesor, STAGE_LABEL, userSelect, ACTIVE_USER } from "./placement.js";
 
 const STAGE = { tt_i: "TT_I", tt_ii: "TT_II", tt_r: "TT_R" } as const;
 
@@ -226,6 +226,43 @@ export class GrupoService {
           },
         });
         await this.record(tx, actorId, "grupo.updated", id, { fields: Object.keys(patch) });
+      }),
+    );
+  }
+
+  /**
+   * Personal puts another profesor at the head of a group, up to when its stages finish. The one
+   * leaving and the one arriving are told; the stages in the group keep their data.
+   */
+  async replaceTitular(actorId: string, id: string, titularId: string) {
+    await this.guarded(() =>
+      this.protocolos.transact(async (tx) => {
+        const g = await lockGrupo(tx, id);
+        if (g.titularId === titularId) return;
+        const stages = await tx.ejecucion.findMany({ where: { grupoId: id } });
+        if (stages.length > 0 && stages.every((e) => e.state === "FINALIZED")) {
+          throw fail("finalized", "La etapa ya terminó");
+        }
+        await assertProfesor(tx, titularId);
+        for (const e of stages.filter((x) => x.state !== "FINALIZED")) {
+          await lockProtocolo(tx, e.protocoloId);
+          await assertPeople(tx, e.protocoloId, titularId, e.seguimientoId);
+        }
+        await tx.grupo.update({ where: { id }, data: { titularId } });
+        for (const e of stages.filter((x) => x.state !== "FINALIZED")) {
+          this.protocolos.notify(tx, e.protocoloId, actorId, "titular_named", {
+            profesorId: titularId,
+            code: g.code,
+          });
+          this.protocolos.notify(tx, e.protocoloId, actorId, "titular_removed", {
+            profesorId: g.titularId,
+            code: g.code,
+          });
+        }
+        await this.record(tx, actorId, "grupo.titular_replaced", id, {
+          from: g.titularId,
+          to: titularId,
+        });
       }),
     );
   }

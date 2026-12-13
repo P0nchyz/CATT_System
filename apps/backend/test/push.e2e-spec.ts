@@ -217,6 +217,21 @@ describe("Browser push (e2e)", () => {
     await until(() => tab.events.some((e) => e.type === "notification.created"));
     await new Promise((r) => setTimeout(r, 100));
     expect(await queued()).toBe(2);
+
+    // A tab that says it is in the background (or in an unfocused window) does not count: push goes out.
+    tab.ws.send(JSON.stringify({ type: "presence", active: false }));
+    await new Promise((r) => setTimeout(r, 100));
+    await s.ana.api.post(`/api/conversations/${conv}/messages`, { body: "tercera" });
+    await until(async () => (await queued()) === 4);
+    // Back in front: silent again.
+    tab.ws.send(JSON.stringify({ type: "presence", active: true }));
+    await new Promise((r) => setTimeout(r, 100));
+    await s.ana.api.post(`/api/conversations/${conv}/messages`, { body: "cuarta" });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await queued()).toBe(4);
+    // Nonsense from a page is ignored.
+    tab.ws.send("not json");
+    tab.ws.send(JSON.stringify({ type: "presence", active: "no" }));
     tab.ws.close();
   });
 

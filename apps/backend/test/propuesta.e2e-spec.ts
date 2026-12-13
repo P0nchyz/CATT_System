@@ -488,7 +488,7 @@ describe("Propuestas and consultas (e2e)", () => {
     expect(mine).toMatchObject({ title: "Cambiado", propuesta: null });
   });
 
-  it("the profesor's director limit still applies when the student starts the draft", async () => {
+  it("starting a draft from a proposal does not check the profesor's limit (it is checked at submission)", async () => {
     await period(1);
     const { prof, ana, p, ids } = await twoInquiries();
     const busy = await alumno("2020630003", "Carla");
@@ -497,9 +497,8 @@ describe("Propuestas and consultas (e2e)", () => {
       data: { protocoloId: first.body.id, position: 1, profesorId: prof.id },
     });
     await prof.api.post(`/api/propuestas/${p}/consultas/${ids.ana}/select`);
-    const blocked = await ana.api.post("/api/protocolos", { propuestaId: p });
-    expect(blocked.status).toBe(409);
-    expect(blocked.body.detail).toBe("profesor_at_limit");
-    expect(await prisma.protocolo.count({ where: { propuestaId: p } })).toBe(0);
+    const started = await ana.api.post("/api/protocolos", { propuestaId: p });
+    expect(started.status).toBe(201);
+    expect(await prisma.protocolo.count({ where: { propuestaId: p } })).toBe(1);
   });
 });

@@ -19,7 +19,8 @@ import { ClockService, fromDbDate, toDbDate } from "../../shared/clock/index.js"
 import { DomainEvents } from "../../shared/events/index.js";
 import { ArchivoService } from "../archivo/index.js";
 import { MessagingService } from "../messaging/index.js";
-import { NotificationRegistry } from "../notification/index.js";
+import { NotificationRegistry, staffIds } from "../notification/index.js";
+import { ProfileService } from "../profile/index.js";
 import { toEjecucionRef } from "../protocolo/index.js";
 import { CanalAccess, accessInclude, isInvited, sees, type ChannelRow } from "./canal.access.js";
 import { fail } from "./canal.errors.js";
@@ -79,7 +80,30 @@ export class CanalService {
     private readonly clock: ClockService,
     private readonly messaging: MessagingService,
     registry: NotificationRegistry,
+    profiles: ProfileService,
   ) {
+    // People of the same stage (alumnos, directores, sinodales, seguimiento, titular) can open
+    // each other's profile: names in the channel and the group link to it.
+    profiles.registerRelation(async (viewerId, targetId) => {
+      const takesPart = (id: string): Prisma.EjecucionWhereInput => ({
+        OR: [
+          { intentos: { some: { alumnoId: id } } },
+          { seguimientoId: id },
+          { grupo: { titularId: id } },
+          { protocolo: { slots: { some: { sinodalId: id } } } },
+          {
+            protocolo: {
+              directores: { some: { OR: [{ profesorId: id }, { externoId: id }] } },
+            },
+          },
+        ],
+      });
+      const shared = await this.prisma.ejecucion.findFirst({
+        where: { AND: [takesPart(viewerId), takesPart(targetId)] },
+        select: { id: true },
+      });
+      return !!shared;
+    });
     const urlOf = (e: { data: Record<string, unknown> }) => `/canal/${String(e.data.ejecucionId)}`;
     const titleOf = async (itemId: unknown) =>
       (await this.prisma.canalItem.findUnique({ where: { id: String(itemId) } }))?.title ?? "";
@@ -239,7 +263,7 @@ export class CanalService {
   // ---------------------------------------------------------------- publications
 
   async publish(viewer: Viewer, ejecucionId: string, input: CreateCanalItemRequest) {
-    const id = await this.transact(async (tx) => {
+    const id = await this.transact(ejecucionId, async (tx) => {
       const { row, roles } = await this.writer(tx, viewer, ejecucionId);
       const authorRole = publisherRole(roles);
       if (!authorRole) throw fail("not_allowed", "No puedes publicar en este canal");
@@ -304,7 +328,7 @@ export class CanalService {
   }
 
   async update(viewer: Viewer, ejecucionId: string, itemId: string, patch: UpdateCanalItemRequest) {
-    await this.transact(async (tx) => {
+    await this.transact(ejecucionId, async (tx) => {
       const { row, roles } = await this.writer(tx, viewer, ejecucionId);
       await this.ownItem(tx, viewer.userId, roles, ejecucionId, itemId);
       const { dueOn, heldOn, heldAt, place, invitedRoles, ...text } = patch;
@@ -395,7 +419,7 @@ export class CanalService {
     itemId: string,
     audience: Exclude<CanalRole, "alumno">[],
   ) {
-    await this.transact(async (tx) => {
+    await this.transact(ejecucionId, async (tx) => {
       const { row, roles } = await this.access.resolve(viewer.userId, false, ejecucionId, tx);
       const before = await this.ownItem(tx, viewer.userId, roles, ejecucionId, itemId);
       if (before.kind === "MEETING") {
@@ -422,7 +446,7 @@ export class CanalService {
   }
 
   async remove(viewer: Viewer, ejecucionId: string, itemId: string) {
-    const keys = await this.transact(async (tx) => {
+    const keys = await this.transact(ejecucionId, async (tx) => {
       const { roles } = await this.writer(tx, viewer, ejecucionId);
       await this.ownItem(tx, viewer.userId, roles, ejecucionId, itemId);
       const files = [
@@ -445,7 +469,7 @@ export class CanalService {
    * the channel is open and until the assignment has a grade. Late work is accepted and marked.
    */
   async submit(viewer: Viewer, ejecucionId: string, itemId: string, input: SubmitRequest) {
-    const keys = await this.transact(async (tx) => {
+    const keys = await this.transact(ejecucionId, async (tx) => {
       const { roles } = await this.writer(tx, viewer, ejecucionId);
       if (!roles.has("alumno")) throw fail("not_allowed", "Solo los alumnos entregan");
       const item = await this.lockedItem(tx, ejecucionId, itemId);
@@ -494,7 +518,7 @@ export class CanalService {
    * by the author while the stage runs; the alumnos concerned are told when theirs changes.
    */
   async grade(viewer: Viewer, ejecucionId: string, itemId: string, input: GradeRequest) {
-    await this.transact(async (tx) => {
+    await this.transact(ejecucionId, async (tx) => {
       const { row, roles } = await this.access.resolve(viewer.userId, false, ejecucionId, tx);
       if (row.state !== "IN_PROGRESS") throw fail("channel_closed", "La etapa ya no está en curso");
       await this.ownItem(tx, viewer.userId, roles, ejecucionId, itemId);
@@ -589,7 +613,7 @@ export class CanalService {
     itemId: string,
     input: MarkAttendanceRequest,
   ) {
-    await this.transact(async (tx) => {
+    await this.transact(ejecucionId, async (tx) => {
       const { row, roles } = await this.access.resolve(viewer.userId, false, ejecucionId, tx);
       await this.ownItem(tx, viewer.userId, roles, ejecucionId, itemId);
       const reunion = await tx.canalReunion.findUnique({ where: { itemId } });
@@ -664,7 +688,7 @@ export class CanalService {
 
   /** An invitee says whether they will attend, until the day of the meeting (inclusive). */
   async rsvp(viewer: Viewer, ejecucionId: string, itemId: string, input: RsvpRequest) {
-    await this.transact(async (tx) => {
+    await this.transact(ejecucionId, async (tx) => {
       const { row, roles } = await this.writer(tx, viewer, ejecucionId);
       await this.visibleItem(tx, viewer.userId, roles, ejecucionId, itemId);
       const reunion = await tx.canalReunion.findUnique({ where: { itemId } });
@@ -759,7 +783,7 @@ export class CanalService {
   // ---------------------------------------------------------------- comments
 
   async comment(viewer: Viewer, ejecucionId: string, itemId: string, body: string) {
-    const id = await this.transact(async (tx) => {
+    const id = await this.transact(ejecucionId, async (tx) => {
       const { row, roles } = await this.writer(tx, viewer, ejecucionId);
       const item = await this.visibleItem(tx, viewer.userId, roles, ejecucionId, itemId);
       const c = await tx.canalComentario.create({
@@ -790,7 +814,7 @@ export class CanalService {
   }
 
   async editComment(viewer: Viewer, ejecucionId: string, commentId: string, body: string) {
-    await this.transact(async (tx) => {
+    await this.transact(ejecucionId, async (tx) => {
       const { roles } = await this.writer(tx, viewer, ejecucionId);
       await this.ownComment(tx, viewer.userId, roles, ejecucionId, commentId);
       await tx.canalComentario.update({
@@ -804,7 +828,7 @@ export class CanalService {
 
   /** Blanks the text and leaves a tombstone. */
   async removeComment(viewer: Viewer, ejecucionId: string, commentId: string) {
-    await this.transact(async (tx) => {
+    await this.transact(ejecucionId, async (tx) => {
       const { roles } = await this.writer(tx, viewer, ejecucionId);
       await this.ownComment(tx, viewer.userId, roles, ejecucionId, commentId);
       await tx.canalComentario.update({
@@ -818,8 +842,26 @@ export class CanalService {
 
   // ---------------------------------------------------------------- internals
 
-  private transact<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) {
-    return this.events.transaction(this.prisma, fn);
+  /** A transaction whose events go out after it commits; then the open pages are told to reload. */
+  private async transact<T>(ejecucionId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>) {
+    const result = await this.events.transaction(this.prisma, fn);
+    await this.changed(ejecucionId);
+    return result;
+  }
+
+  /** Tells the people of the channel (their open tabs) that something in it changed. */
+  private async changed(ejecucionId: string) {
+    try {
+      const row = await this.access.load(ejecucionId);
+      if (!row) return;
+      this.events.emit({
+        type: "data.changed",
+        recipients: [...this.access.participants(row).keys(), ...(await staffIds(this.prisma))],
+        data: { topics: [`canal:${ejecucionId}`, "canales", "agenda"] },
+      });
+    } catch {
+      // A page that does not refresh is not worth failing the request.
+    }
   }
 
   /** Who sees this publication: the alumnos, the audience, and its author. */

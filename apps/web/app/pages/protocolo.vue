@@ -143,8 +143,6 @@ async function saveDirectores() {
   );
   if (res !== undefined) await Promise.all([refresh(), refreshChoices(), refreshExternos()]);
 }
-const fullName = (p: { name: string; lastName: string; secondLastName: string | null }) =>
-  [p.name, p.lastName, p.secondLastName].filter(Boolean).join(" ");
 
 // --- restructure
 async function restructure() {
@@ -159,6 +157,10 @@ async function submit() {
   const res = await run(() => api(`/protocolos/${protocolo.value!.id}/submit`, { method: "POST" }));
   if (res) await refresh();
 }
+useLive(
+  () => ["protocolos", `protocolo:${protocolo.value?.id ?? ""}`],
+  () => Promise.all([refresh(), refreshInvitations()]),
+);
 </script>
 
 <template>
@@ -171,7 +173,7 @@ async function submit() {
       <p v-if="!invitations?.items.length">{{ $t("protocolo.noInvitations") }}</p>
       <ul v-else>
         <li v-for="i in invitations.items" :key="i.protocoloId">
-          {{ i.title }} — {{ fullName(i.invitedBy) }}
+          {{ i.title }} — <PersonLink :person="i.invitedBy" />
           <button type="button" :disabled="pending" @click="accept(i.protocoloId)">
             {{ $t("protocolo.accept") }}
           </button>
@@ -265,7 +267,7 @@ async function submit() {
         </form>
         <ul>
           <li v-for="a in found" :key="a.userId">
-            {{ fullName(a) }} ({{ a.numeroBoleta }})
+            <PersonLink :person="a" /> ({{ a.numeroBoleta }})
             <button type="button" :disabled="pending" @click="invite(a.userId)">
               {{ $t("protocolo.sendInvite") }}
             </button>
@@ -275,7 +277,7 @@ async function submit() {
           <h2>{{ $t("protocolo.pendingInvites") }}</h2>
           <ul>
             <li v-for="a in protocolo.invitaciones" :key="a.userId">
-              {{ fullName(a) }} ({{ a.numeroBoleta }})
+              <PersonLink :person="a" /> ({{ a.numeroBoleta }})
               <button type="button" :disabled="pending" @click="cancelInvite(a.userId)">
                 {{ $t("common.cancel") }}
               </button>

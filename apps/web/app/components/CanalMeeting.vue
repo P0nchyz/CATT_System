@@ -93,7 +93,7 @@ async function mark() {
       <form v-if="meeting.canMark" @submit.prevent="mark">
         <p v-for="a in meeting.attendance" :key="a.person.userId">
           <label>
-            {{ fullName(a.person) }} ({{ $t(`canal.roles.${a.role}`) }})
+            <PersonLink :person="a.person" /> ({{ $t(`canal.roles.${a.role}`) }})
             <template v-if="a.willAttend !== null">
               · {{ a.willAttend ? $t("canal.willYes") : $t("canal.willNo") }}
             </template>
@@ -109,7 +109,7 @@ async function mark() {
       </form>
       <ul v-else>
         <li v-for="a in meeting.attendance" :key="a.person.userId">
-          {{ fullName(a.person) }}
+          <PersonLink :person="a.person" />
           <template v-if="a.willAttend !== null">
             ({{ a.willAttend ? $t("canal.willYes") : $t("canal.willNo") }})
           </template>

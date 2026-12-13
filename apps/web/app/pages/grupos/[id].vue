@@ -8,6 +8,7 @@ const route = useRoute();
 const { data: group } = await useAsyncData(`mi-grupo-${route.params.id}`, () =>
   api<GrupoDetail>(`/grupos/${route.params.id}`),
 );
+useLive(["grupos"], () => refreshNuxtData(`mi-grupo-${route.params.id}`));
 </script>
 
 <template>
@@ -24,7 +25,7 @@ const { data: group } = await useAsyncData(`mi-grupo-${route.params.id}`, () =>
         <template v-if="e.protocolo.publicId"> · {{ e.protocolo.publicId }}</template>
         <strong v-if="e.protocolo.track === 'recovery'"> · {{ $t("protocolo.recovery") }}</strong>
         · {{ $t(`grupos.ejecucionStates.${e.state}`) }} · {{ $t("grupos.seguimiento") }}:
-        {{ fullName(e.seguimiento) }}
+        <PersonLink :person="e.seguimiento" />
       </li>
     </ul>
   </PageSection>

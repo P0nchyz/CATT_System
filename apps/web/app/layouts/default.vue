@@ -29,6 +29,9 @@ onMounted(() => {
               <NuxtLink to="/admin/registrations">{{ $t("nav.registrations") }}</NuxtLink>
             </li>
             <li>
+              <NuxtLink to="/admin/alumnos">{{ $t("nav.alumnos") }}</NuxtLink>
+            </li>
+            <li>
               <NuxtLink to="/admin/profesores">{{ $t("nav.profesores") }}</NuxtLink>
             </li>
             <li>

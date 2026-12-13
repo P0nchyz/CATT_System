@@ -8,7 +8,7 @@ const api = useApi();
 const { user } = useAuth();
 const isStaff = computed(() => user.value?.type === "personal_catt");
 const state = ref("");
-const { data } = await useAsyncData(
+const { data, refresh } = await useAsyncData(
   "protocolos-list",
   () =>
     isStaff.value
@@ -18,6 +18,7 @@ const { data } = await useAsyncData(
       : api<ProtocoloSummaryList>("/protocolos/directed"),
   { watch: [state] },
 );
+useLive(["protocolos"], refresh);
 </script>
 
 <template>

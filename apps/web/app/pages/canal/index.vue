@@ -7,6 +7,7 @@ const { data } = await useAsyncData("canales-mine", () => api<MyCanales>("/canal
 if (data.value?.items.length === 1) {
   await navigateTo(`/canal/${data.value.items[0]!.id}`, { replace: true });
 }
+useLive(["canales"], () => refreshNuxtData("canales-mine"));
 </script>
 
 <template>

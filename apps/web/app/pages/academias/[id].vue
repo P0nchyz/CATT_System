@@ -89,7 +89,7 @@ async function remove() {
 
     <h2>{{ $t("academias.jefe") }}</h2>
     <p v-if="academia.jefe">
-      {{ fullName(academia.jefe) }}
+      <PersonLink :person="academia.jefe" />
       <template v-if="academia.jefe.status !== 'active'">
         ({{ $t(`profesores.statuses.${academia.jefe.status}`) }})
       </template>
@@ -148,7 +148,7 @@ async function remove() {
     <p v-if="!academia.miembros.length">{{ $t("academias.noMembers") }}</p>
     <ul v-else>
       <li v-for="m in academia.miembros" :key="m.userId">
-        {{ fullName(m) }}
+        <PersonLink :person="m" />
         <strong v-if="m.userId === academia.jefe?.userId">({{ $t("academias.jefe") }})</strong>
         <button
           v-if="academia.canManageMembers && m.userId !== academia.jefe?.userId"

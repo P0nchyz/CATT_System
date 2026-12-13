@@ -26,7 +26,7 @@ import { PropuestaError, PropuestaService } from "../propuesta/index.js";
 import { ejecucionInclude, toEjecucionRef } from "./ejecucion-ref.js";
 import { ProtocoloError } from "./protocolo.errors.js";
 import { protocoloTrack, tracksOf, type Track } from "./protocolo.track.js";
-import { registerProtocoloNotifications } from "./protocolo.notifications.js";
+import { protocoloAudience, registerProtocoloNotifications } from "./protocolo.notifications.js";
 
 /** Who is asking: enough to decide what they may see. */
 export interface Viewer {
@@ -117,6 +117,16 @@ export class ProtocoloService {
     notifications: NotificationRegistry,
   ) {
     registerProtocoloNotifications(notifications, this.prisma);
+    // Whatever happens to a protocolo, the open pages of the people concerned reload.
+    events.on(async (e) => {
+      const id = e.data.protocoloId;
+      if (!e.type.startsWith("protocolo.") || typeof id !== "string") return;
+      events.emit({
+        type: "data.changed",
+        recipients: await protocoloAudience(this.prisma, id),
+        data: { topics: [`protocolo:${id}`, "protocolos", "grupos", "canales"] },
+      });
+    });
     // Members, directores and staff can download the formato of a protocolo they can see.
     archivos.registerUsage((tx, id) => fileInUse(tx, id));
     // Anyone who can see a protocolo may see the profiles of its members and directores.
@@ -294,7 +304,7 @@ export class ProtocoloService {
       by: ["profesorId"],
       where: {
         profesorId: { in: profesores.map((p) => p.userId) },
-        protocolo: { state: { not: "CANCELED" }, id: own ? { not: own.protocoloId } : undefined },
+        protocolo: { state: { notIn: UNCOUNTED }, id: own ? { not: own.protocoloId } : undefined },
       },
       _count: { _all: true },
     });
@@ -307,7 +317,8 @@ export class ProtocoloService {
         name: p.user.name,
         lastName: p.user.lastName,
         secondLastName: p.user.secondLastName,
-        atLimit: max === undefined || (used.get(p.userId) ?? 0) >= max,
+        // Only a hint: directores can be picked at any time, the limit is checked at submission.
+        atLimit: max !== undefined && (used.get(p.userId) ?? 0) >= max,
       })),
     };
   }
@@ -357,28 +368,16 @@ export class ProtocoloService {
     );
   }
 
-  /**
-   * The proposing profesor becomes the first director, when there is a period to count their
-   * limit in (without one nobody can pick directores yet: the students do it later).
-   */
+  /** The proposing profesor becomes the first director (the limit is checked at submission). */
   private async addProposingDirector(
     tx: Prisma.TransactionClient,
     protocoloId: string,
     profesorId: string,
   ) {
-    const { periodo } = await this.calendar.submissionContext();
-    if (!periodo) return;
     const active = await tx.user.findFirst({
       where: { id: profesorId, type: "PROFESOR", ...ACTIVE_USER },
     });
     if (!active) return;
-    await this.assertUnderLimit(
-      tx,
-      profesorId,
-      protocoloId,
-      periodo.maxDirectoresPorProfesor,
-      "pick",
-    );
     await tx.protocoloDirector.create({ data: { protocoloId, position: 1, profesorId } });
   }
 
@@ -431,22 +430,6 @@ export class ProtocoloService {
           where: { protocoloId: id },
           include: { solicitud: true },
         });
-        if (input.length > 0) {
-          const ctx = await this.calendar.submissionContext();
-          if (!ctx.periodo) throw noPeriod();
-          const current = new Set(old.map((d) => d.profesorId));
-          for (const d of input) {
-            if (d.type === "profesor" && !current.has(d.userId)) {
-              await this.assertUnderLimit(
-                tx,
-                d.userId,
-                id,
-                ctx.periodo.maxDirectoresPorProfesor,
-                "pick",
-              );
-            }
-          }
-        }
         await this.assertActiveDirectores(tx, input);
 
         // The old requests go first so their files can be reused or discarded.
@@ -502,6 +485,66 @@ export class ProtocoloService {
       }),
     );
     await this.archivos.purge(stale);
+  }
+
+  /**
+   * Personal puts another person in the place of a director, from the review on until the
+   * protocolo closes. The old director is told, and so is the new one.
+   */
+  async replaceDirector(
+    actorId: string,
+    id: string,
+    position: number,
+    input: { type: "profesor" | "externo"; userId: string },
+  ) {
+    await this.transact(async (tx) => {
+      const p = await lockProtocolo(tx, id);
+      if (p.state === "DRAFT" || p.state === "CLOSED" || p.state === "CANCELED") {
+        throw fail("not_replaceable", "Los directores de este protocolo no se pueden reemplazar");
+      }
+      const slots = await tx.protocoloDirector.findMany({ where: { protocoloId: id } });
+      const slot = slots.find((d) => d.position === position);
+      if (!slot) throw fail("not_found", "No hay director en esa posición");
+      const current = slot.profesorId ?? slot.externoId;
+      if (!current) {
+        throw fail("director_pending", "Esa posición espera la aprobación de un director externo");
+      }
+      if (slots.some((d) => d.profesorId === input.userId || d.externoId === input.userId)) {
+        throw fail("director_duplicate", "Esa persona ya es director del protocolo");
+      }
+      await this.assertActiveDirectores(tx, [input]);
+      // The same people rules as when the stage was placed.
+      const [stages, sinodales] = await Promise.all([
+        tx.ejecucion.findMany({
+          where: { protocoloId: id },
+          include: { grupo: { select: { titularId: true } } },
+        }),
+        tx.sinodalSlot.findMany({ where: { protocoloId: id, sinodalId: input.userId } }),
+      ]);
+      if (
+        sinodales.length > 0 ||
+        stages.some((e) => e.grupo.titularId === input.userId || e.seguimientoId === input.userId)
+      ) {
+        throw fail(
+          "director_conflict",
+          "Esa persona es sinodal, titular o profesor de seguimiento de este protocolo",
+        );
+      }
+      await tx.protocoloDirector.update({
+        where: { protocoloId_position: { protocoloId: id, position } },
+        data: {
+          profesorId: input.type === "profesor" ? input.userId : null,
+          externoId: input.type === "externo" ? input.userId : null,
+        },
+      });
+      this.notify(tx, id, actorId, "director_named", { userId: input.userId });
+      this.notify(tx, id, actorId, "director_removed", { userId: current });
+      await this.record(tx, actorId, "protocolo.director_replaced", id, {
+        position,
+        from: current,
+        to: input.userId,
+      });
+    });
   }
 
   /** The externos who have an account, for students to pick from. */
@@ -679,13 +722,7 @@ export class ProtocoloService {
       for (const d of input) {
         // This draft's own row is already counted.
         if (d.type !== "profesor") continue;
-        await this.assertUnderLimit(
-          tx,
-          d.userId,
-          id,
-          ctx.periodo.maxDirectoresPorProfesor,
-          "submit",
-        );
+        await this.assertUnderLimit(tx, d.userId, id, ctx.periodo.maxDirectoresPorProfesor);
       }
 
       await tx.protocolo.update({
@@ -811,25 +848,24 @@ export class ProtocoloService {
   }
 
   /**
-   * `pick`: the profesor must have room for this protocolo (other protocolos < max).
-   * `submit`: the count including this one must not exceed max.
+   * At submission: the protocolos the profesor already directs (submitted and still running, not
+   * this one) plus this one must not exceed the maximum.
    */
   private async assertUnderLimit(
     tx: Prisma.TransactionClient,
     profesorId: string,
     protocoloId: string,
     max: number,
-    when: "pick" | "submit",
   ) {
     await lockProfesor(tx, profesorId);
     const others = await tx.protocoloDirector.count({
       where: {
         profesorId,
         protocoloId: { not: protocoloId },
-        protocolo: { state: { not: "CANCELED" } },
+        protocolo: { state: { notIn: UNCOUNTED } },
       },
     });
-    if (when === "pick" ? others >= max : others + 1 > max) {
+    if (others + 1 > max) {
       throw fail("profesor_at_limit", "El profesor ya dirige el máximo de protocolos permitido");
     }
   }
@@ -909,6 +945,9 @@ export class ProtocoloService {
     }
   }
 }
+
+/** Protocolos that do not count toward a profesor's director limit: unsubmitted, canceled, finished. */
+const UNCOUNTED: DbState[] = ["DRAFT", "CANCELED", "CLOSED"];
 
 /** Serialises limit checks for one profesor across protocolos. */
 export async function lockProfesor(tx: Prisma.TransactionClient, profesorId: string) {
@@ -1145,7 +1184,5 @@ export async function fileInUse(tx: Prisma.TransactionClient, archivoId: string)
 }
 
 const notFound = () => fail("not_found", "El protocolo no existe");
-const noPeriod = () =>
-  fail("no_period", "No hay un periodo en curso: por ahora no se pueden elegir directores");
 const inAProtocolo = () => fail("already_in_protocolo", "Ya participas en un protocolo");
 const noInvitation = () => fail("no_invitation", "No hay una invitación pendiente");

@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
 } from "@nestjs/common";
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
@@ -16,6 +17,7 @@ import {
   invitationIssuedSchema,
   profesorListQuerySchema,
   profesorPageSchema,
+  setAccountStateRequestSchema,
   type InvitationIssued,
   type ProfesorPage,
 } from "@CATT_System/contracts";
@@ -83,6 +85,20 @@ export class ProfesoresController {
   ): Promise<InvitationIssued> {
     return toIssued(
       await asHttp(() => this.invitations.issue(me.userId, userId, "PASSWORD_RESET")),
+    );
+  }
+
+  @ApiOperation({ summary: "Enable or disable the account of a profesor or an alumno" })
+  @HttpCode(204)
+  @Put("users/:userId/status")
+  async setStatus(
+    @Param("userId", ParseUUIDPipe) userId: string,
+    @Body() body: unknown,
+    @CurrentUser() me: AuthContext,
+  ) {
+    const { status } = setAccountStateRequestSchema.parse(body);
+    await asHttp(() =>
+      this.identity.setAccountState(me.userId, userId, status === "active" ? "ACTIVE" : "DISABLED"),
     );
   }
 

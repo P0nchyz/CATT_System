@@ -34,7 +34,8 @@
     "grupos": "Grupos",
     "misGrupos": "Mis grupos",
     "canal": "Mis canales",
-    "agenda": "Mi agenda"
+    "agenda": "Mi agenda",
+    "alumnos": "Alumnos"
   },
   "home": {
     "title": "Sistema de gestión de Trabajos Terminales",
@@ -139,7 +140,17 @@
     },
     "newInvite": "Nueva invitación",
     "reset": "Restablecer contraseña",
-    "revoke": "Revocar enlaces"
+    "revoke": "Revocar enlaces",
+    "disable": "Deshabilitar",
+    "enable": "Habilitar",
+    "confirmDisable": "¿Deshabilitar la cuenta de {name}? Se cerrarán sus sesiones.",
+    "confirmDisableDuties": "{name} sigue siendo responsable de:\\n{duties}\\n\\nSus responsabilidades no cambian hasta que las reasignes. ¿Deshabilitar la cuenta de todos modos?",
+    "duty": {
+      "titular": "Titular del grupo",
+      "seguimiento": "Profesor de seguimiento",
+      "director": "Director",
+      "sinodal": "Sinodal"
+    }
   },
   "academias": {
     "title": "Academias",
@@ -239,6 +250,10 @@
       "propuesta_invalid": "No fuiste elegido para implementar esta propuesta.",
       "no_selection": "No fuiste elegido para implementar esta propuesta.",
       "track_mismatch": "Todos los integrantes deben estar en la misma vía (normal o recuperación).",
+      "not_replaceable": "Los directores de este protocolo ya no se pueden reemplazar.",
+      "director_pending": "Esa posición espera la aprobación de un director externo.",
+      "director_duplicate": "Esa persona ya es director del protocolo.",
+      "director_conflict": "Esa persona es sinodal, titular o profesor de seguimiento de este protocolo.",
       "periodo_not_found": "El periodo no existe.",
       "protocolo_not_found": "El protocolo no existe.",
       "code_taken": "Ya existe un grupo con ese código.",
@@ -267,7 +282,9 @@
       "use_invitation": "En una reunión se cambia a los invitados, no la visibilidad.",
       "meeting_held": "La reunión ya pasó.",
       "not_in_progress": "La etapa no está en curso.",
-      "grades_missing": "Faltan calificaciones de algún alumno."
+      "grades_missing": "Faltan calificaciones de algún alumno.",
+      "invalid_transition": "La cuenta no puede pasar a ese estado.",
+      "wrong_user_type": "Esta operación no aplica a ese tipo de usuario."
     }
   },
   "error": {
@@ -349,7 +366,7 @@
     "editText": "Datos del protocolo",
     "director1": "Director 1",
     "director2": "Director 2",
-    "full": "cupo lleno",
+    "full": "cupo lleno por ahora (se revisa al enviar)",
     "noPeriod": "No hay un periodo en curso: por ahora no se pueden elegir directores.",
     "invite": "Invitar integrantes",
     "searchHint": "Buscar por boleta o nombre (mín. 3 caracteres)",
@@ -475,7 +492,11 @@
     "restructure": "Enviar a segunda ronda",
     "fromPropuesta": "Propuesta de profesor",
     "recovery": "Recuperación",
-    "ejecuciones": "Etapas y grupos"
+    "ejecuciones": "Etapas y grupos",
+    "replaceDirector": "Reemplazar a un director",
+    "replaceWhich": "Director que sale",
+    "replaceWith": "Director que entra",
+    "replace": "Reemplazar"
   },
   "sinodales": {
     "title": "Sinodales",
@@ -641,7 +662,11 @@
       "assigned": "Asignado",
       "in_progress": "En curso",
       "finalized": "Finalizado"
-    }
+    },
+    "replaceTitular": "Cambiar el titular",
+    "replaceTitularHint": "Ambos reciben una notificación. Las etapas del grupo conservan sus datos.",
+    "newTitular": "Nuevo titular",
+    "replace": "Reemplazar"
   },
   "canal": {
     "title": "Canal",
@@ -731,5 +756,49 @@
     "missing": "Faltan calificaciones.",
     "finalized": "La etapa está finalizada.",
     "confirmFinalize": "Al finalizar ya no se podrán cambiar las calificaciones. Los alumnos que no aprueben saldrán del protocolo. ¿Continuar?"
+  },
+  "alumnos": {
+    "title": "Alumnos",
+    "search": "Buscar por nombre o boleta",
+    "state": "Cuenta",
+    "track": "Ruta",
+    "stage": "Etapa",
+    "name": "Nombre",
+    "boleta": "Boleta",
+    "protocolo": "Protocolo",
+    "none": "No hay alumnos.",
+    "more": "Ver más",
+    "statuses": {
+      "pending_review": "Pendiente",
+      "active": "Activo",
+      "disabled": "Deshabilitado",
+      "denied": "Rechazado"
+    },
+    "tracks": {
+      "normal": "Normal",
+      "recovery": "Recuperación"
+    },
+    "disable": "Deshabilitar",
+    "enable": "Habilitar",
+    "confirmDisable": "¿Deshabilitar la cuenta de {name}? Se cerrarán sus sesiones.",
+    "progress": "Avance",
+    "attempts": "Intentos",
+    "noAttempts": "Aún no ha cursado ninguna etapa.",
+    "grupo": "Grupo",
+    "periodo": "Periodo",
+    "seguimiento": "Seguimiento",
+    "presentation": "Presentación",
+    "finalGrade": "Final",
+    "result": "Resultado",
+    "passed": "Aprobado",
+    "failed": "Reprobado",
+    "pending": "En curso",
+    "attemptStates": {
+      "assigned": "Asignado",
+      "in_progress": "En curso",
+      "finalized": "Finalizado"
+    },
+    "back": "Volver a la lista",
+    "profile": "Ver perfil"
   }
 }

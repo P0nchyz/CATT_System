@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { ARCHIVO_FIELD } from "@CATT_System/contracts";
-import type { AcademiaList, InvitationIssued, ProtocoloDetail } from "@CATT_System/contracts";
+import type {
+  AcademiaList,
+  InvitationIssued,
+  ProfesorOptions,
+  ProtocoloDetail,
+} from "@CATT_System/contracts";
 
 definePageMeta({ types: ["profesor", "director_externo", "personal_catt"] });
 
@@ -112,12 +117,64 @@ async function rejectFormat() {
     await refresh();
   }
 }
+
+/** Personal can put another profesor in the place of a director until the protocolo closes. */
+const replaceable = computed(
+  () =>
+    user.value?.type === "personal_catt" &&
+    !["draft", "closed", "canceled"].includes(protocolo.value?.state ?? "draft"),
+);
+const { data: profesores } = await useAsyncData("director-replacements", () =>
+  user.value?.type === "personal_catt"
+    ? api<ProfesorOptions>("/admin/grupos/profesores")
+    : Promise.resolve({ items: [] } as ProfesorOptions),
+);
+const swap = reactive({ position: 0, userId: "" });
+async function replaceDirector() {
+  if (!swap.position || !swap.userId) return;
+  const res = await run(() =>
+    api(`/protocolos/${route.params.id}/directores/${swap.position}`, {
+      method: "PUT",
+      body: { type: "profesor", userId: swap.userId },
+    }).then(() => true),
+  );
+  if (res) {
+    Object.assign(swap, { position: 0, userId: "" });
+    await refresh();
+  }
+}
+useLive(["protocolos", `protocolo:${route.params.id}`], refresh);
 </script>
 
 <template>
   <PageSection :title="protocolo?.title ?? $t('protocolo.title')">
     <p v-if="message" role="alert">{{ message }}</p>
     <ProtocoloInfo v-if="protocolo" :protocolo="protocolo" />
+
+    <form v-if="protocolo && replaceable" @submit.prevent="replaceDirector">
+      <h2>{{ $t("protocolo.replaceDirector") }}</h2>
+      <FormField v-slot="{ id }" :label="$t('protocolo.replaceWhich')">
+        <select :id="id" v-model="swap.position" required>
+          <option :value="0" disabled>—</option>
+          <option
+            v-for="d in protocolo.directores.filter((x) => x.userId)"
+            :key="d.position"
+            :value="d.position"
+          >
+            {{ fullName(d) }}
+          </option>
+        </select>
+      </FormField>
+      <FormField v-slot="{ id }" :label="$t('protocolo.replaceWith')">
+        <select :id="id" v-model="swap.userId" required>
+          <option value="" disabled>—</option>
+          <option v-for="p in profesores?.items" :key="p.userId" :value="p.userId">
+            {{ fullName(p) }}
+          </option>
+        </select>
+      </FormField>
+      <button type="submit" :disabled="pending">{{ $t("protocolo.replace") }}</button>
+    </form>
 
     <template v-if="protocolo && reviewing">
       <h2>{{ $t("protocolo.review") }}</h2>

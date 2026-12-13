@@ -88,6 +88,18 @@ const patchEjecucion = (id: string, body: object) =>
   run(() => api<GrupoDetail>(`/admin/ejecuciones/${id}`, { method: "PATCH", body })).then(reload);
 const unplace = (id: string) =>
   run(() => api<GrupoDetail>(`/admin/ejecuciones/${id}`, { method: "DELETE" })).then(reload);
+const newTitular = ref("");
+const replaceTitular = () =>
+  run(() =>
+    api<GrupoDetail>(`/admin/grupos/${route.params.id}/titular`, {
+      method: "PUT",
+      body: { titularId: newTitular.value },
+    }),
+  ).then(async (res) => {
+    if (res) newTitular.value = "";
+    await reload(res);
+  });
+useLive(["grupos"], () => Promise.all([refresh(), refreshWaiting()]));
 </script>
 
 <template>
@@ -116,6 +128,24 @@ const unplace = (id: string) =>
         </select>
       </FormField>
       <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
+    </form>
+
+    <form v-if="fixed" @submit.prevent="replaceTitular">
+      <h2>{{ $t("grupos.replaceTitular") }}</h2>
+      <p role="note">{{ $t("grupos.replaceTitularHint") }}</p>
+      <FormField v-slot="{ id }" :label="$t('grupos.newTitular')">
+        <select :id="id" v-model="newTitular" required>
+          <option value="" disabled>—</option>
+          <option
+            v-for="p in profesores?.items.filter((x) => x.userId !== group?.titular.userId)"
+            :key="p.userId"
+            :value="p.userId"
+          >
+            {{ fullName(p) }}
+          </option>
+        </select>
+      </FormField>
+      <button type="submit" :disabled="pending">{{ $t("grupos.replace") }}</button>
     </form>
 
     <p v-if="group.state === 'draft'">

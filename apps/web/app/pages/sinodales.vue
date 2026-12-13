@@ -40,6 +40,7 @@ async function act(
   );
   if (res !== undefined || !message.value) await refresh();
 }
+useLive(["protocolos"], refresh);
 </script>
 
 <template>
@@ -56,7 +57,7 @@ async function act(
         </NuxtLink>
         <template v-else>{{ i.publicId ?? i.title }}</template>
         · {{ $t("protocolo.slot", { n: i.slot }) }} · {{ i.academia.nombre }}
-        <template v-if="i.sinodal"> — {{ fullName(i.sinodal) }}</template>
+        <template v-if="i.sinodal"> — <PersonLink :person="i.sinodal" /></template>
         <template v-else-if="i.published"> — {{ $t("protocolo.published") }}</template>
         <template v-if="i.dueDate">
           · {{ $t("protocolo.due") }} {{ i.dueDate }}
@@ -103,7 +104,7 @@ async function act(
             </button>
             <ul v-if="i.volunteers.length">
               <li v-for="v in i.volunteers" :key="v.userId">
-                {{ fullName(v) }}
+                <PersonLink :person="v" />
                 <button
                   type="button"
                   :disabled="pending"

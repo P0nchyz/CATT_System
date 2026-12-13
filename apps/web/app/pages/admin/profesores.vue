@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { InvitationIssued, ProfesorPage } from "@CATT_System/contracts";
+import type { InvitationIssued, ProfesorPage, Responsibilities } from "@CATT_System/contracts";
 
 definePageMeta({ types: ["personal_catt"] });
 
@@ -9,6 +9,7 @@ const { pending, message, fieldErrors, run } = useSubmit();
 const { data, refresh } = await useAsyncData("profesores", () =>
   api<ProfesorPage>("/admin/profesores"),
 );
+useLive(["admin:users"], refresh);
 
 const form = reactive({ name: "", lastName: "", secondLastName: "" });
 /** The link is only returned once; it is shown here until the page is left. */
@@ -32,6 +33,27 @@ async function issue(userId: string, who: string, path: "invitation" | "password
     who,
     await run(() => api<InvitationIssued>(`/admin/users/${userId}/${path}`, { method: "POST" })),
   );
+}
+
+const { t } = useI18n();
+/** Shows what the profesor is still responsible for before the account is switched off. */
+async function setStatus(p: ProfesorPage["items"][number], status: "active" | "disabled") {
+  if (status === "disabled") {
+    const duties = await run(() =>
+      api<Responsibilities>(`/admin/users/${p.userId}/responsibilities`),
+    );
+    if (!duties) return;
+    const lines = duties.items.map(
+      (d) =>
+        `· ${t(`profesores.duty.${d.kind}`)}: ${d.protocolo.title}${d.grupo ? ` (${d.grupo})` : ""}`,
+    );
+    const text = lines.length
+      ? t("profesores.confirmDisableDuties", { name: fullName(p), duties: lines.join("\n") })
+      : t("profesores.confirmDisable", { name: fullName(p) });
+    if (!confirm(text)) return;
+  }
+  await run(() => api(`/admin/users/${p.userId}/status`, { method: "PUT", body: { status } }));
+  await refresh();
 }
 
 async function revoke(userId: string) {
@@ -82,7 +104,9 @@ async function revoke(userId: string) {
       </thead>
       <tbody>
         <tr v-for="p in data?.items" :key="p.userId">
-          <td>{{ [p.name, p.lastName, p.secondLastName].filter(Boolean).join(" ") }}</td>
+          <td>
+            <PersonLink :person="p" />
+          </td>
           <td>{{ p.username ?? "—" }}</td>
           <td>{{ $t(`profesores.statuses.${p.status}`) }}</td>
           <td>
@@ -95,6 +119,16 @@ async function revoke(userId: string) {
             </button>
             <button v-else type="button" @click="issue(p.userId, p.name, 'password-reset')">
               {{ $t("profesores.reset") }}
+            </button>
+            <button v-if="p.status === 'active'" type="button" @click="setStatus(p, 'disabled')">
+              {{ $t("profesores.disable") }}
+            </button>
+            <button
+              v-else-if="p.status === 'disabled'"
+              type="button"
+              @click="setStatus(p, 'active')"
+            >
+              {{ $t("profesores.enable") }}
             </button>
             <button type="button" @click="revoke(p.userId)">{{ $t("profesores.revoke") }}</button>
           </td>

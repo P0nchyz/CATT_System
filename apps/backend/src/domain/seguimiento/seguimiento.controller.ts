@@ -13,28 +13,37 @@ import {
 } from "@nestjs/common";
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
+  alumnoListQuerySchema,
+  alumnoPageSchema,
+  alumnoProgressSchema,
   grupoDetailSchema,
+  replaceTitularRequestSchema,
   grupoInputSchema,
   grupoListQuerySchema,
   grupoListSchema,
   myGruposSchema,
   pendingPlacementSchema,
+  responsibilitiesSchema,
   resultadosSchema,
   setResultadosRequestSchema,
   placeProtocoloRequestSchema,
   profesorOptionsSchema,
   updateEjecucionRequestSchema,
   updateGrupoRequestSchema,
+  type AlumnoPage,
+  type AlumnoProgress,
   type GrupoDetail,
   type GrupoList,
   type MyGrupos,
   type PendingPlacement,
+  type Responsibilities,
   type Resultados,
   type ProfesorOptions,
 } from "@CATT_System/contracts";
 import { zodSchema } from "../../shared/docs/index.js";
 import { CurrentUser, Roles, type AuthContext } from "../../shared/security/index.js";
 import { protocoloAsHttp } from "../protocolo/index.js";
+import { DirectoryService } from "./directory.service.js";
 import { EjecucionService } from "./ejecucion.service.js";
 import { GrupoService } from "./grupo.service.js";
 import { ResultadoService } from "./resultado.service.js";
@@ -97,6 +106,18 @@ export class AdminGruposController {
     @CurrentUser() me: AuthContext,
   ): Promise<GrupoDetail> {
     await http(() => this.grupos.update(me.userId, id, updateGrupoRequestSchema.parse(body)));
+    return http(() => this.grupos.get(id));
+  }
+
+  @ApiOperation({ summary: "Put another profesor at the head of a group (until it finishes)" })
+  @Put("grupos/:id/titular")
+  async replaceTitular(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @CurrentUser() me: AuthContext,
+  ): Promise<GrupoDetail> {
+    const { titularId } = replaceTitularRequestSchema.parse(body);
+    await http(() => this.grupos.replaceTitular(me.userId, id, titularId));
     return http(() => this.grupos.get(id));
   }
 
@@ -213,5 +234,34 @@ export class EjecucionesController {
     @CurrentUser() me: AuthContext,
   ): Promise<Resultados> {
     return http(() => this.resultados.finalize(me, id));
+  }
+}
+
+/** What personal looks at: the alumnos with their track and progress, and a profesor's duties. */
+@ApiTags("admin")
+@Roles("PERSONAL_CATT")
+@Controller("admin")
+export class AdminDirectoryController {
+  constructor(private readonly directory: DirectoryService) {}
+
+  @ApiOperation({ summary: "Alumnos: account state, track, protocolo and stage" })
+  @ApiOkResponse({ schema: zodSchema(alumnoPageSchema) })
+  @Get("alumnos")
+  alumnos(@Query() query: unknown): Promise<AlumnoPage> {
+    return http(() => this.directory.alumnos(alumnoListQuerySchema.parse(query)));
+  }
+
+  @ApiOperation({ summary: "One alumno with every attempt (grades and results)" })
+  @ApiOkResponse({ schema: zodSchema(alumnoProgressSchema) })
+  @Get("alumnos/:userId")
+  progress(@Param("userId", ParseUUIDPipe) userId: string): Promise<AlumnoProgress> {
+    return http(() => this.directory.progress(userId));
+  }
+
+  @ApiOperation({ summary: "What a profesor is still responsible for" })
+  @ApiOkResponse({ schema: zodSchema(responsibilitiesSchema) })
+  @Get("users/:userId/responsibilities")
+  responsibilities(@Param("userId", ParseUUIDPipe) userId: string): Promise<Responsibilities> {
+    return this.directory.responsibilities(userId);
   }
 }

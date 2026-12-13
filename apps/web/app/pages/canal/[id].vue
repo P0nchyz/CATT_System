@@ -126,6 +126,7 @@ async function removeComment(c: CanalComment) {
   await run(() => api(`${base}/comments/${c.id}`, { method: "DELETE" }));
   await refresh();
 }
+useLive([`canal:${route.params.id}`], refresh);
 </script>
 
 <template>
@@ -274,7 +275,7 @@ async function removeComment(c: CanalComment) {
       <template v-else>
         <h3>{{ i.title }}</h3>
         <p>
-          {{ fullName(i.author) }} ({{ $t(`canal.roles.${i.authorRole}`) }}) ·
+          <PersonLink :person="i.author" /> ({{ $t(`canal.roles.${i.authorRole}`) }}) ·
           {{ new Date(i.createdAt).toLocaleString() }}
           <template v-if="i.editedAt"> · {{ $t("canal.edited") }}</template>
         </p>
@@ -346,7 +347,7 @@ async function removeComment(c: CanalComment) {
             </form>
           </template>
           <template v-else>
-            <strong>{{ fullName(c.author) }}:</strong>
+            <strong><PersonLink :person="c.author" />:</strong>
             {{ c.body }}
             <small>
               {{ new Date(c.createdAt).toLocaleString() }}

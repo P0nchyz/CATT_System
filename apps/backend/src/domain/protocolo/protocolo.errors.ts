@@ -41,6 +41,10 @@ export const PROTOCOLO_ERROR_CODES = [
   "no_changes",
   "propuesta_invalid",
   "track_mismatch",
+  "not_replaceable",
+  "director_pending",
+  "director_duplicate",
+  "director_conflict",
 ] as const;
 export type ProtocoloErrorCode = (typeof PROTOCOLO_ERROR_CODES)[number];
 
@@ -86,6 +90,10 @@ const STATUS: Record<ProtocoloErrorCode, Mapped> = {
   no_changes: [409, "conflict"],
   propuesta_invalid: [409, "conflict"],
   track_mismatch: [409, "conflict"],
+  not_replaceable: [409, "conflict"],
+  director_pending: [409, "conflict"],
+  director_duplicate: [409, "conflict"],
+  director_conflict: [409, "conflict"],
 };
 
 /** Business-rule violation. `detail` on the HTTP error carries the code for the client. */

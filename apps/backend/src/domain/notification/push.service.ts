@@ -106,7 +106,7 @@ export class PushService {
   /** Called after a notification was stored: queues a push per browser if nobody has a tab open. */
   async announce(userId: string, notificationId: string) {
     if (!this.sender.enabled || !this.boss) return;
-    if (this.realtime?.isOnline(userId)) return;
+    if (this.realtime?.isViewing(userId)) return;
     const subscriptions = await this.prisma.pushSubscription.findMany({
       where: { userId },
       select: { id: true },

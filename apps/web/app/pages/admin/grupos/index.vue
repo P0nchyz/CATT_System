@@ -45,6 +45,7 @@ async function create() {
   if (!res) return;
   await navigateTo(`/admin/grupos/${res.id}`);
 }
+useLive(["grupos"], refresh);
 </script>
 
 <template>
@@ -109,7 +110,7 @@ async function create() {
           </td>
           <td>{{ $t(`grupos.stages.${g.stage}`) }}</td>
           <td>{{ g.periodo.label }}</td>
-          <td>{{ fullName(g.titular) }}</td>
+          <td><PersonLink :person="g.titular" /></td>
           <td>{{ $t(`grupos.states.${g.state}`) }}</td>
           <td>{{ g.protocolos }}</td>
         </tr>

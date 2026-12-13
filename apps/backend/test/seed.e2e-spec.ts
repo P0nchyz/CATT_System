@@ -87,9 +87,9 @@ describe("Seed (e2e)", () => {
 
     // The events of those steps left notifications: six registrations (to personal), two draft
     // invitations and a joined member, the inquiry (profesor), its acceptance and one grouped entry
-    // of messages for each side of the conversation. (A named director only with a current period.)
+    // of messages for each side of the conversation, and the named director.
     await app.get(DomainEvents).idle();
-    expect(await prisma.notification.count()).toBe(13);
+    expect(await prisma.notification.count()).toBe(14);
     expect(await prisma.notification.count({ where: { type: "alumno.registered" } })).toBe(6);
 
     // A profesor still waiting for an invitation, whose link works.

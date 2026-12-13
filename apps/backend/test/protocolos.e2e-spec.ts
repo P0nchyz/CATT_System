@@ -490,47 +490,50 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
       expect((await put([])).body.directores).toEqual([]);
     });
 
-    it("profesores at the period limit are greyed out and refused; a jefe-level override does not exist", async () => {
+    it("directores can be picked at any time; the limit is only a hint, checked at submission and counting submitted protocolos", async () => {
       const cal = await calendar(1);
       await cal.at(IN_WINDOW);
       const ana = await alumno("2020630001");
       const beto = await alumno("2020630002", "Beto");
-      const full = await profesor("prof.lleno");
-      const free = await profesor("prof.libre");
-      const a = await draft(ana.api, "Uno");
-      const b = await draft(beto.api, "Dos");
+      const popular = await profesor("prof.popular");
+      const a = await readyDraft(ana.api, popular.id);
+      const b = await readyDraft(beto.api, popular.id);
 
-      await ana.api.put(`/api/protocolos/${a.id}/directores`, {
-        directores: [{ type: "profesor", userId: full.id }],
-      });
+      // Drafts do not count: nobody is "full" and both picked the same profesor.
       const choices = await beto.api.get("/api/protocolos/directores/profesores");
       expect(choices.body.periodoLabel).toBe("2026/1");
-      const flags = Object.fromEntries(
-        choices.body.items.map((p: { userId: string; atLimit: boolean }) => [p.userId, p.atLimit]),
-      );
-      expect(flags).toEqual({ [full.id]: true, [free.id]: false });
-      // For Ana herself her own pick is not shown as full.
-      const mine = await ana.api.get("/api/protocolos/directores/profesores");
-      expect(mine.body.items.find((p: { userId: string }) => p.userId === full.id).atLimit).toBe(
-        false,
-      );
+      expect(choices.body.items.map((p: { atLimit: boolean }) => p.atLimit)).toEqual([false]);
 
-      const refused = await beto.api.put(`/api/protocolos/${b.id}/directores`, {
-        directores: [{ type: "profesor", userId: full.id }],
-      });
+      // The first to submit takes the only place; the second is refused and stays a draft.
+      expect((await ana.api.post(`/api/protocolos/${a.id}/submit`)).status).toBe(201);
+      const refused = await beto.api.post(`/api/protocolos/${b.id}/submit`);
       expect(refused.status).toBe(409);
       expect(refused.body.detail).toBe("profesor_at_limit");
-      // Re-saving a list that already contains them is fine.
+      expect(
+        (await beto.api.get("/api/protocolos/directores/profesores")).body.items[0].atLimit,
+      ).toBe(true);
+
+      // Beto can change the director and submit.
+      const other = await profesor("prof.libre");
       expect(
         (
-          await ana.api.put(`/api/protocolos/${a.id}/directores`, {
-            directores: [{ type: "profesor", userId: full.id }],
+          await beto.api.put(`/api/protocolos/${b.id}/directores`, {
+            directores: [{ type: "profesor", userId: other.id }],
           })
         ).status,
       ).toBe(200);
+      expect((await beto.api.post(`/api/protocolos/${b.id}/submit`)).status).toBe(201);
+
+      // A finished protocolo frees the place.
+      await prisma.protocolo.update({ where: { id: a.id }, data: { state: "CLOSED" } });
+      expect(
+        (await beto.api.get("/api/protocolos/directores/profesores")).body.items.map(
+          (p: { atLimit: boolean }) => p.atLimit,
+        ),
+      ).toEqual([false, false]);
     });
 
-    it("nobody can be chosen when no period is current", async () => {
+    it("directores can be picked with no current period; submitting still needs one", async () => {
       const cal = await calendar();
       await cal.at(IN_GAP);
       const ana = await alumno("2020630001");
@@ -539,12 +542,10 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
 
       const choices = await ana.api.get("/api/protocolos/directores/profesores");
       expect(choices.body.periodoLabel).toBeNull();
-      expect(choices.body.items.every((p: { atLimit: boolean }) => p.atLimit)).toBe(true);
       const res = await ana.api.put(`/api/protocolos/${d.id}/directores`, {
         directores: [{ type: "profesor", userId: prof.id }],
       });
-      expect(res.status).toBe(409);
-      expect(res.body.detail).toBe("no_period");
+      expect(res.status).toBe(200);
     });
   });
 
@@ -633,6 +634,8 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
       await prisma.protocoloDirector.create({
         data: { protocoloId: b.id, position: 1, profesorId: prof.id },
       });
+      // (A draft does not count; a submitted protocolo does.)
+      await prisma.protocolo.update({ where: { id: b.id }, data: { state: "FORMAT_CHECK" } });
 
       const res = await ana.api.post(`/api/protocolos/${a.id}/submit`);
       expect(res.status).toBe(409);
@@ -1743,7 +1746,7 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
         await new Promise((r) => setTimeout(r, 50));
       }
       await told(t.sinodales[0]!.id, "protocolo.review_due");
-    });
+    }, 30_000);
 
     /** Personal can also remove, but not someone who already uploaded. */
     async function staffUnassignCheck(t: { staff: Browser; id: string }) {

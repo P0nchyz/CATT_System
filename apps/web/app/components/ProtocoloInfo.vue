@@ -37,8 +37,9 @@ const fullName = (p: { name: string; lastName: string; secondLastName: string | 
           {{ $t(`grupos.ejecucionStates.${e.state}`) }} ·
           <NuxtLink :to="`/canal/${e.id}`">{{ $t("canal.open") }}</NuxtLink>
           <br />
-          {{ $t("grupos.titular") }}: {{ fullName(e.titular) }} · {{ $t("grupos.seguimiento") }}:
-          {{ fullName(e.seguimiento) }}
+          {{ $t("grupos.titular") }}: <PersonLink :person="e.titular" /> ·
+          {{ $t("grupos.seguimiento") }}:
+          <PersonLink :person="e.seguimiento" />
         </li>
       </ul>
     </template>
@@ -74,7 +75,7 @@ const fullName = (p: { name: string; lastName: string; secondLastName: string | 
         <li v-for="s in protocolo.sinodales" :key="s.slot">
           {{ $t("protocolo.slot", { n: s.slot }) }}:
           {{ s.academia?.nombre ?? $t("protocolo.noAcademia") }} —
-          <template v-if="s.sinodal">{{ fullName(s.sinodal) }}</template>
+          <template v-if="s.sinodal"><PersonLink :person="s.sinodal" /></template>
           <template v-else>{{ $t("protocolo.empty") }}</template>
           <template v-if="s.published"> ({{ $t("protocolo.published") }})</template>
           <template v-if="s.dueDate">
@@ -94,7 +95,7 @@ const fullName = (p: { name: string; lastName: string; secondLastName: string | 
       <ul>
         <li v-for="e in protocolo.evaluaciones" :key="`${e.round}-${e.slot}`">
           {{ $t("protocolo.round", { n: e.round }) }} · {{ $t("protocolo.slot", { n: e.slot }) }} ·
-          {{ fullName(e.sinodal) }} · {{ $t(`protocolo.verdicts.${e.verdict}`) }} ·
+          <PersonLink :person="e.sinodal" /> · {{ $t(`protocolo.verdicts.${e.verdict}`) }} ·
           <a :href="`${apiBase}/archivos/${e.archivo.id}`">{{ e.archivo.filename }}</a>
         </li>
       </ul>

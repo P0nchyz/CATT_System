@@ -8,8 +8,9 @@ import {
 } from "@CATT_System/contracts";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
+import { DomainEvents } from "../../shared/events/index.js";
 import { MessagingService } from "../messaging/index.js";
-import { NotificationRegistry } from "../notification/index.js";
+import { NotificationRegistry, staffIds } from "../notification/index.js";
 import { ProtocoloService, lockProtocolo } from "../protocolo/index.js";
 import { STAGE_LABEL, userSelect } from "./placement.js";
 import { fail } from "./seguimiento.errors.js";
@@ -60,6 +61,7 @@ export class ResultadoService {
     private readonly prisma: PrismaService,
     private readonly protocolos: ProtocoloService,
     private readonly messaging: MessagingService,
+    private readonly events: DomainEvents,
     registry: NotificationRegistry,
   ) {
     registry.register({
@@ -150,6 +152,7 @@ export class ResultadoService {
         grades: input.grades,
       });
     });
+    await this.changed(id);
     return this.get(viewer, id);
   }
 
@@ -218,7 +221,29 @@ export class ResultadoService {
       return this.messaging.closeByOrigin(tx, "ejecucion", [id], viewer.userId);
     });
     await this.messaging.announce([], closed);
+    await this.changed(id);
     return this.get(viewer, id);
+  }
+
+  /** The open pages of everyone in the stage (and personal) reload. */
+  private async changed(id: string) {
+    try {
+      const row = await this.load(id);
+      this.events.emit({
+        type: "data.changed",
+        recipients: [
+          ...row.intentos.map((i) => i.alumnoId),
+          ...row.protocolo.directores.flatMap((d) => [d.profesorId, d.externoId]),
+          ...row.protocolo.slots.map((s) => s.sinodalId),
+          row.seguimientoId,
+          row.grupo.titularId,
+          ...(await staffIds(this.prisma)),
+        ].filter((x): x is string => x !== null),
+        data: { topics: [`canal:${id}`, `protocolo:${row.protocoloId}`, "grupos", "canales"] },
+      });
+    } catch {
+      // A page that does not refresh is not worth failing the request.
+    }
   }
 
   /** The stage, locked (group first, then protocolo), and still running. */

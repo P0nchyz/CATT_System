@@ -302,7 +302,7 @@ export class ProtocoloSinodalService {
       orderBy: [{ protocolo: { createdAt: "asc" } }, { slot: "asc" }],
     });
     const held = await this.prisma.sinodalSlot.count({
-      where: { sinodalId: profesorId, protocolo: { state: { not: "CANCELED" } } },
+      where: { sinodalId: profesorId, protocolo: { state: { notIn: ["CANCELED", "CLOSED"] } } },
     });
     const atLimit = !ctx.periodo || held >= ctx.periodo.maxSinodalesPorProfesor;
     const ref = (u: {
@@ -450,7 +450,7 @@ export class ProtocoloSinodalService {
     if (!ctx.periodo) throw fail("no_period", "No hay un periodo en curso");
     await lockProfesor(tx, profesorId);
     const held = await tx.sinodalSlot.count({
-      where: { sinodalId: profesorId, protocolo: { state: { not: "CANCELED" } } },
+      where: { sinodalId: profesorId, protocolo: { state: { notIn: ["CANCELED", "CLOSED"] } } },
     });
     if (held >= ctx.periodo.maxSinodalesPorProfesor) {
       throw fail("profesor_at_limit", "El profesor ya tiene el máximo de protocolos como sinodal");

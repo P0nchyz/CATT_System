@@ -64,7 +64,7 @@ async function create() {
           </td>
           <td>
             <template v-if="a.jefe">
-              {{ fullName(a.jefe) }}
+              <PersonLink :person="a.jefe" />
               <strong v-if="a.jefe.status === 'disabled'">
                 ({{ $t("academias.jefeDisabledShort") }})
               </strong>

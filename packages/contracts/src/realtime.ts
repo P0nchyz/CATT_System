@@ -14,5 +14,10 @@ export const socketEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("notification.created"), notification: notificationSchema }),
   /** Other tabs of the same person: these notifications were read. */
   z.object({ type: z.literal("notification.read"), ids: z.array(z.string()) }),
+  /**
+   * Something the person can see changed: pages showing one of these topics reload their data
+   * (`canal:<id>`, `protocolo:<id>`, `canales`, `agenda`, `grupos`, `admin:users`).
+   */
+  z.object({ type: z.literal("data.changed"), topics: z.array(z.string()) }),
 ]);
 export type SocketEvent = z.infer<typeof socketEventSchema>;

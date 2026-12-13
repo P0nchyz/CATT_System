@@ -21,3 +21,4 @@ export * from "./roles.js";
 export * from "./tt.js";
 export * from "./unidad_academica.js";
 export * from "./resultados.js";
+export * from "./admin-users.js";

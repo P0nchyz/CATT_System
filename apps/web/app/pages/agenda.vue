@@ -3,6 +3,7 @@ import type { Agenda } from "@CATT_System/contracts";
 
 const api = useApi();
 const { data } = await useAsyncData("agenda", () => api<Agenda>("/agenda"));
+useLive(["agenda"], () => refreshNuxtData("agenda"));
 </script>
 
 <template>

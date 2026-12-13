@@ -65,7 +65,7 @@ function useFound() {
           v-for="p in props.profesores"
           :key="p.userId"
           :value="p.userId"
-          :disabled="(p.atLimit && p.userId !== slot.userId) || p.userId === props.otherUserId"
+          :disabled="p.userId === props.otherUserId"
         >
           {{ fullName(p) }}<template v-if="p.atLimit"> ({{ $t("protocolo.full") }})</template>
         </option>

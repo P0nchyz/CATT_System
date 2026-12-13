@@ -19,6 +19,7 @@ const PUSHED = new Set([
   "conversation.closed",
   "notification.created",
   "notification.read",
+  "data.changed",
 ]);
 const ALIVE_CHECK_MS = 60_000;
 
@@ -26,6 +27,8 @@ interface Client {
   socket: WebSocket;
   userId: string;
   sessionId: string;
+  /** The tab is visible and focused (reported by the page; assumed until it says otherwise). */
+  active: boolean;
 }
 
 /**
@@ -75,9 +78,13 @@ export class RealtimeGateway implements OnApplicationBootstrap, OnModuleDestroy 
     this.wss.close();
   }
 
-  /** Has the user at least one open tab? (This process only.) */
-  isOnline(userId: string) {
-    for (const c of this.clients) if (c.userId === userId) return true;
+  /**
+   * Is the user looking at the app: at least one open tab that is visible and focused? (This
+   * process only.) Tabs in the background or in an unfocused window do not count, so browser push
+   * still reaches the person.
+   */
+  isViewing(userId: string) {
+    for (const c of this.clients) if (c.userId === userId && c.active) return true;
     return false;
   }
 
@@ -98,11 +105,19 @@ export class RealtimeGateway implements OnApplicationBootstrap, OnModuleDestroy 
       if (!auth) return this.reject(socket, "401 Unauthorized");
 
       this.wss.handleUpgrade(req, socket, head, (ws) => {
-        const client: Client = { socket: ws, ...auth };
+        const client: Client = { socket: ws, ...auth, active: true };
         this.clients.add(client);
         ws.on("close", () => this.clients.delete(client));
         ws.on("error", () => ws.terminate());
-        // Clients send nothing meaningful; anything received is ignored.
+        // The only thing a page says: whether it is visible and focused. Anything else is ignored.
+        ws.on("message", (raw) => {
+          try {
+            const m = JSON.parse(String(raw)) as { type?: unknown; active?: unknown };
+            if (m.type === "presence" && typeof m.active === "boolean") client.active = m.active;
+          } catch {
+            // Not JSON: ignore.
+          }
+        });
       });
     } catch (error) {
       this.logger.warn(`Socket upgrade failed: ${String(error)}`);

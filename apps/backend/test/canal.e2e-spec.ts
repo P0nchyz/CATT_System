@@ -1341,4 +1341,267 @@ describe("Canal: publications, visibility, comments, files and chat (e2e)", () =
       ).toHaveLength(1);
     });
   });
+  describe("live refresh", () => {
+    it("every change tells the open pages of the people concerned (and personal) which topics changed", async () => {
+      const s = await scene();
+      const seen: { recipients: string[]; topics: string[] }[] = [];
+      events.on((e) => {
+        if (e.type === "data.changed") {
+          seen.push({ recipients: e.recipients, topics: e.data.topics as string[] });
+        }
+      });
+      const topicsFor = (topic: string) => seen.filter((x) => x.topics.includes(topic));
+
+      // A publication in the channel: its participants, personal included, reload the channel.
+      await publish(s, s.a.api);
+      await events.idle();
+      const [first] = topicsFor(`canal:${s.ejecucionId}`);
+      expect(first).toBeDefined();
+      for (const id of [s.a.id, s.b.id, s.dir.id, s.sin.id, s.segui.id, s.titular.id]) {
+        expect(first!.recipients).toContain(id);
+      }
+      expect(first!.recipients).not.toContain(s.stranger.id);
+      expect(first!.recipients).not.toContain(s.outsider.id);
+      expect(first!.topics).toEqual(expect.arrayContaining(["canales", "agenda"]));
+
+      // Grading, finalizing and everything that happens to the protocolo reload the other pages.
+      seen.length = 0;
+      await s.segui.api.put(`/api/ejecuciones/${s.ejecucionId}/resultados`, {
+        grades: [{ alumnoId: s.a.id, seguimiento: 2 }],
+      });
+      expect(topicsFor(`canal:${s.ejecucionId}`)).toHaveLength(1);
+      seen.length = 0;
+      const moved = await s.admin.patch(`/api/admin/ejecuciones/${s.ejecucionId}`, {
+        seguimientoId: s.outsider.id,
+      });
+      expect(moved.status).toBe(200);
+      await events.idle();
+      const proto = topicsFor(`protocolo:${s.prot.id}`);
+      expect(proto.length).toBeGreaterThan(0);
+      expect(proto[0]!.topics).toEqual(expect.arrayContaining(["protocolos", "grupos"]));
+      expect(proto[0]!.recipients).toEqual(
+        expect.arrayContaining([s.a.id, s.dir.id, s.titular.id]),
+      );
+    });
+  });
+  describe("personal's directory: accounts, alumnos, progress", () => {
+    it("personal enables and disables profesores and alumnos, seeing their duties first", async () => {
+      const s = await scene();
+      const duties = (await s.admin.get(`/api/admin/users/${s.segui.id}/responsibilities`)).body
+        .items;
+      expect(duties).toEqual([
+        expect.objectContaining({
+          kind: "seguimiento",
+          grupo: "7AM1",
+          stage: "tt_i",
+          ejecucionId: s.ejecucionId,
+        }),
+      ]);
+      const kinds = async (id: string) =>
+        (await s.admin.get(`/api/admin/users/${id}/responsibilities`)).body.items.map(
+          (i: { kind: string }) => i.kind,
+        );
+      expect(await kinds(s.titular.id)).toEqual(["titular"]);
+      expect(await kinds(s.dir.id)).toEqual(["director"]);
+      expect(await kinds(s.sin.id)).toEqual(["sinodal"]);
+      expect(await kinds(s.outsider.id)).toEqual([]);
+      expect((await s.a.api.get(`/api/admin/users/${s.segui.id}/responsibilities`)).status).toBe(
+        403,
+      );
+
+      const off = (id: string) =>
+        s.admin.put(`/api/admin/users/${id}/status`, { status: "disabled" });
+      const on = (id: string) => s.admin.put(`/api/admin/users/${id}/status`, { status: "active" });
+      expect((await off(s.segui.id)).status).toBe(204);
+      expect((await s.segui.api.get("/api/canal")).status).toBe(401);
+      expect((await off(s.segui.id)).body.detail).toBe("invalid_transition");
+      const list = (await s.admin.get("/api/admin/profesores")).body.items;
+      expect(list.find((p: { userId: string }) => p.userId === s.segui.id).status).toBe("disabled");
+      expect((await on(s.segui.id)).status).toBe(204);
+      expect((await off(s.a.id)).status).toBe(204);
+      expect((await on(s.a.id)).status).toBe(204);
+
+      // Only profesores and alumnos, never yourself, and only personal.
+      const rooty = (await s.admin.get("/api/auth/me")).body.id as string;
+      expect((await off(rooty)).status).toBe(403);
+      expect(
+        (await s.a.api.put(`/api/admin/users/${s.b.id}/status`, { status: "disabled" })).status,
+      ).toBe(403);
+      expect(
+        (await s.admin.put(`/api/admin/users/${s.b.id}/status`, { status: "gone" })).status,
+      ).toBe(400);
+    });
+
+    it("the alumno list filters by name, boleta, state and track; the detail shows every attempt", async () => {
+      const s = await scene();
+      // c is a recovery student: a failed TT-II in the past.
+      const c = await alumno("2020630200");
+      await pastAttempt(c.id, "TT_II", false, s.p1, s.titular.id);
+      const list = async (query = "") => (await s.admin.get(`/api/admin/alumnos${query}`)).body;
+      const all = (await list()).items as { numeroBoleta: string; track: string }[];
+      expect(all.map((x) => x.numeroBoleta).sort()).toEqual([
+        "2020630100",
+        "2020630101",
+        "2020630102",
+        "2020630200",
+      ]);
+      const names = async (query: string) =>
+        ((await list(query)).items as { numeroBoleta: string }[]).map((x) => x.numeroBoleta).sort();
+      expect(await names("?q=2020630101")).toEqual(["2020630101"]);
+      expect(await names("?q=alumno2020630100")).toEqual(["2020630100"]);
+      expect(await names("?q=alumna alumno20206301")).toEqual([
+        "2020630100",
+        "2020630101",
+        "2020630102",
+      ]);
+      expect(await names("?track=recovery")).toEqual(["2020630200"]);
+      expect(await names("?track=normal")).toEqual(["2020630100", "2020630101", "2020630102"]);
+      expect(await names("?status=disabled")).toEqual([]);
+      await s.admin.put(`/api/admin/users/${s.stranger.id}/status`, { status: "disabled" });
+      expect(await names("?status=disabled")).toEqual(["2020630102"]);
+      const paged = await list("?limit=2");
+      expect(paged.items).toHaveLength(2);
+      expect(paged.nextCursor).toBeTruthy();
+      expect((await list(`?limit=2&after=${paged.nextCursor}`)).items).toHaveLength(2);
+
+      const row = all.find((x) => x.numeroBoleta === "2020630100") as Record<string, unknown>;
+      expect(row).toMatchObject({
+        status: "active",
+        track: "normal",
+        stage: "tt_i",
+        protocolo: { id: s.prot.id, state: "tt_i" },
+      });
+      expect(all.find((x) => x.numeroBoleta === "2020630200")).toMatchObject({
+        track: "recovery",
+        protocolo: null,
+        stage: null,
+      });
+
+      // Progress: the running stage now, then its result after finalization.
+      const before = (await s.admin.get(`/api/admin/alumnos/${s.a.id}`)).body;
+      expect(before.attempts).toHaveLength(1);
+      expect(before.attempts[0]).toMatchObject({
+        stage: "tt_i",
+        state: "in_progress",
+        grupo: "7AM1",
+        periodo: "2026/1",
+        finalGrade: null,
+      });
+      await s.segui.api.put(`/api/ejecuciones/${s.ejecucionId}/resultados`, {
+        grades: [
+          { alumnoId: s.a.id, seguimiento: 2 },
+          { alumnoId: s.b.id, seguimiento: 0 },
+        ],
+      });
+      await s.dir.api.put(`/api/ejecuciones/${s.ejecucionId}/resultados`, {
+        grades: [
+          { alumnoId: s.a.id, presentation: 7 },
+          { alumnoId: s.b.id, presentation: 2 },
+        ],
+      });
+      await s.titular.api.post(`/api/ejecuciones/${s.ejecucionId}/finalize`);
+      const after = (await s.admin.get(`/api/admin/alumnos/${s.a.id}`)).body;
+      expect(after.attempts[0]).toMatchObject({
+        state: "finalized",
+        seguimiento: 2,
+        presentation: 7,
+        finalGrade: 9,
+        passed: true,
+        finalizedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      });
+      const failed = (await s.admin.get(`/api/admin/alumnos/${s.b.id}`)).body;
+      expect(failed).toMatchObject({ protocolo: null, track: "normal" });
+      expect(failed.attempts[0]).toMatchObject({ finalGrade: 2, passed: false });
+      expect((await s.a.api.get("/api/admin/alumnos")).status).toBe(403);
+      expect((await s.admin.get(`/api/admin/alumnos/${s.dir.id}`)).status).toBe(404);
+    });
+  });
+  describe("reassigning people", () => {
+    it("people of the same stage can open each other's profiles; outsiders cannot", async () => {
+      const s = await scene();
+      const profile = async (who: Browser, id: string) =>
+        (await who.get(`/api/users/${id}/profile`)).status;
+      for (const who of [s.segui, s.titular, s.dir, s.sin]) {
+        expect(await profile(who.api, s.a.id)).toBe(200);
+      }
+      expect(await profile(s.a.api, s.b.id)).toBe(200);
+      expect(await profile(s.outsider.api, s.a.id)).toBe(404);
+      expect(await profile(s.stranger.api, s.a.id)).toBe(404);
+      expect(await profile(s.admin, s.a.id)).toBe(200);
+    });
+
+    it("personal replaces the titular of a published group, with notices and an audit entry", async () => {
+      const s = await scene();
+      const put = (userId: string) =>
+        s.admin.put(`/api/admin/grupos/${s.grupoId}/titular`, { titularId: userId });
+      // The new titular cannot be someone who directs, evaluates or follows the protocolo.
+      expect((await put(s.dir.id)).body.detail).toBe("titular_conflict");
+      expect((await put(s.sin.id)).body.detail).toBe("titular_conflict");
+      expect((await put(s.segui.id)).status).toBe(200);
+      expect((await put(s.outsider.id)).status).toBe(200);
+
+      const moved = await s.admin.get(`/api/admin/grupos/${s.grupoId}`);
+      expect(moved.body.titular.userId).toBe(s.outsider.id);
+      expect((await s.outsider.api.get(s.base)).body.roles).toEqual(["profesor_titular"]);
+      expect((await s.titular.api.get(s.base)).status).toBe(404);
+      await events.idle();
+      const told = async (id: string, text: string) =>
+        (await prisma.notification.findMany({ where: { userId: id } })).some((n) =>
+          n.title.includes(text),
+        );
+      expect(await told(s.outsider.id, "Eres titular del grupo 7AM1")).toBe(true);
+      expect(await told(s.titular.id, "Ya no eres titular del grupo 7AM1")).toBe(true);
+      expect(
+        await prisma.auditLog.count({ where: { action: "grupo.titular_replaced" } }),
+      ).toBeGreaterThan(0);
+      // Not a profesor, not personal, not once the stage is finalized.
+      expect((await put(s.a.id)).status).toBeGreaterThanOrEqual(400);
+      expect(
+        (await s.a.api.put(`/api/admin/grupos/${s.grupoId}/titular`, { titularId: s.titular.id }))
+          .status,
+      ).toBe(403);
+      await prisma.ejecucion.update({
+        where: { id: s.ejecucionId },
+        data: { state: "FINALIZED", finalizedAt: new Date() },
+      });
+      expect((await put(s.titular.id)).body.detail).toBe("finalized");
+    });
+
+    it("personal replaces a director until the protocolo closes", async () => {
+      const s = await scene();
+      const swap = (id: string, position = 1, userId = s.outsider.id) =>
+        s.admin.put(`/api/protocolos/${id}/directores/${position}`, { type: "profesor", userId });
+      // Not the titular, the seguimiento or a sinodal of this protocolo; not twice.
+      expect((await swap(s.prot.id, 1, s.titular.id)).body.detail).toBe("director_conflict");
+      expect((await swap(s.prot.id, 1, s.segui.id)).body.detail).toBe("director_conflict");
+      expect((await swap(s.prot.id, 1, s.sin.id)).body.detail).toBe("director_conflict");
+      expect((await swap(s.prot.id, 1, s.dir.id)).body.detail).toBe("director_duplicate");
+      expect((await swap(s.prot.id, 2)).status).toBe(404);
+      expect(
+        (
+          await s.a.api.put(`/api/protocolos/${s.prot.id}/directores/1`, {
+            type: "profesor",
+            userId: s.outsider.id,
+          })
+        ).status,
+      ).toBe(403);
+
+      expect((await swap(s.prot.id)).status).toBe(204);
+      expect((await s.outsider.api.get(s.base)).body.roles).toEqual(["director"]);
+      expect((await s.dir.api.get(s.base)).status).toBe(404);
+      await events.idle();
+      const told = async (id: string, text: string) =>
+        (await prisma.notification.findMany({ where: { userId: id } })).some((n) =>
+          n.title.includes(text),
+        );
+      expect(await told(s.outsider.id, "Te eligieron como director")).toBe(true);
+      expect(await told(s.dir.id, "Ya no eres director")).toBe(true);
+      expect(
+        await prisma.auditLog.count({ where: { action: "protocolo.director_replaced" } }),
+      ).toBe(1);
+
+      await prisma.protocolo.update({ where: { id: s.prot.id }, data: { state: "CLOSED" } });
+      expect((await swap(s.prot.id, 1, s.dir.id)).body.detail).toBe("not_replaceable");
+    });
+  });
 });

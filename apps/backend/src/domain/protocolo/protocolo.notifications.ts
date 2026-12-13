@@ -36,6 +36,24 @@ const anyOf =
   async (prisma, id, e) =>
     (await Promise.all(groups.map((g) => g(prisma, id, e)))).flat();
 
+/**
+ * Everyone who may see a protocolo and its stages (members, directores, sinodales, jefes, staff, and
+ * the seguimiento and titular of its stages): the people whose open pages should reload.
+ */
+export async function protocoloAudience(prisma: PrismaService, protocoloId: string) {
+  const none = { type: "", recipients: [], data: {} } as DomainEvent;
+  const groups = await Promise.all(
+    [team, directores, sinodales, jefes, staff].map((who) => who(prisma, protocoloId, none)),
+  );
+  const stages = await prisma.ejecucion.findMany({
+    where: { protocoloId },
+    select: { seguimientoId: true, grupo: { select: { titularId: true } } },
+  });
+  return [
+    ...new Set([...groups.flat(), ...stages.flatMap((e) => [e.seguimientoId, e.grupo.titularId])]),
+  ];
+}
+
 /** Students use their own page; everyone else opens the protocolo. */
 const protocoloUrl = (type: UserType, id: string) =>
   type === "ALUMNO" ? "/protocolo" : `/protocolos/${id}`;
@@ -125,6 +143,22 @@ export function registerProtocoloNotifications(
     kind: "director_named",
     who: only("userId"),
     title: "Te eligieron como director de un protocolo",
+  });
+
+  say({
+    kind: "director_removed",
+    who: only("userId"),
+    title: "Ya no eres director de un protocolo",
+  });
+  say({
+    kind: "titular_named",
+    who: only("profesorId"),
+    title: (e) => `Eres titular del grupo ${String(e.data.code)}`,
+  });
+  say({
+    kind: "titular_removed",
+    who: only("profesorId"),
+    title: (e) => `Ya no eres titular del grupo ${String(e.data.code)}`,
   });
 
   // Format check.
