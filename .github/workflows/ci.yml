@@ -78,6 +78,12 @@ jobs:
       - run: pnpm db:generate
       # The global setup applies migrations (`prisma migrate deploy`) before the tests run.
       - run: pnpm --filter @CATT_System/backend test:e2e
+      # The migrations were just applied to this database: the schema file must describe exactly it
+      # (catches a schema change committed without its migration).
+      - name: Schema matches migrations
+        env:
+          DATABASE_URL: postgresql://CATT_System:CATT_System_test@localhost:5433/CATT_System_test
+        run: pnpm --filter @CATT_System/backend exec prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
 
   docker:
     name: Docker build (${{ matrix.target }})
