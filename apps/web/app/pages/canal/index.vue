@@ -12,13 +12,15 @@ useLive(["canales"], () => refreshNuxtData("canales-mine"));
 
 <template>
   <PageSection :title="$t('canal.mine')">
-    <p v-if="!data?.items.length">{{ $t("canal.none") }}</p>
+    <UiEmptyState v-if="!data?.items.length">{{ $t("canal.none") }}</UiEmptyState>
     <ul v-else>
       <li v-for="c in data.items" :key="c.id">
         <NuxtLink :to="`/canal/${c.id}`">{{ c.grupo.code }} · {{ c.protocolo.title }}</NuxtLink>
-        <template v-if="c.protocolo.publicId"> · {{ c.protocolo.publicId }}</template>
-        · {{ $t(`grupos.stages.${c.stage}`) }} · {{ $t(`grupos.ejecucionStates.${c.state}`) }} ·
-        {{ c.roles.map((r) => $t(`canal.roles.${r}`)).join(", ") }}
+        <small class="row-meta">
+          <template v-if="c.protocolo.publicId">{{ c.protocolo.publicId }} · </template>
+          {{ $t(`grupos.stages.${c.stage}`) }} · {{ $t(`grupos.ejecucionStates.${c.state}`) }} ·
+          {{ c.roles.map((r) => $t(`canal.roles.${r}`)).join(", ") }}
+        </small>
       </li>
     </ul>
   </PageSection>

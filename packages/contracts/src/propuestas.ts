@@ -49,6 +49,7 @@ const profesorRefSchema = z.object({
   name: z.string(),
   lastName: z.string(),
   secondLastName: z.string().nullable(),
+  avatarId: z.string().nullable(),
 });
 
 export const consultaSchema = z.object({

@@ -8,7 +8,7 @@ import type {
   Meeting,
   PersonRef,
 } from "@CATT_System/contracts";
-import { CANAL_ROLES } from "@CATT_System/contracts";
+import { CANAL_ROLES, fullName } from "@CATT_System/contracts";
 import type { Prisma, TtRole } from "../../generated/prisma/client.js";
 import { fromDbDate } from "../../shared/clock/index.js";
 import { isInvited, roleOf, type ChannelRow } from "./canal.access.js";
@@ -54,6 +54,8 @@ export interface ViewContext {
   team: Map<string, PersonRef>;
   /** Everyone in the channel with their roles and name (for the attendance lists). */
   people: Map<string, { roles: Set<CanalRole>; person: PersonRef }>;
+  /** Photos (file ids) of the people whose profile the viewer may see. */
+  avatars: ReadonlyMap<string, string>;
   today: string;
 }
 
@@ -102,14 +104,23 @@ function toMeeting(i: ItemRow, v: ViewContext): Meeting | null {
   };
 }
 
-const toComment = (c: ItemRow["comentarios"][number], userId: string): CanalComment => ({
+const author = (
+  id: string,
+  u: { name: string; lastName: string; secondLastName: string | null },
+  v: Pick<ViewContext, "avatars">,
+) => ({ ...person(id, u), avatarId: v.avatars.get(id) ?? null });
+
+const toComment = (
+  c: ItemRow["comentarios"][number],
+  v: Pick<ViewContext, "userId" | "avatars">,
+): CanalComment => ({
   id: c.id,
-  author: person(c.authorId, c.author),
+  author: author(c.authorId, c.author, v),
   body: c.body,
   createdAt: c.createdAt.toISOString(),
   edited: c.editedAt !== null && c.deletedAt === null,
   deleted: c.deletedAt !== null,
-  mine: c.authorId === userId,
+  mine: c.authorId === v.userId,
 });
 
 function toAssignment(i: ItemRow, v: ViewContext): Assignment | null {
@@ -156,7 +167,7 @@ function toAssignment(i: ItemRow, v: ViewContext): Assignment | null {
 export const toItem = (i: ItemRow, v: ViewContext): CanalItem => ({
   id: i.id,
   kind: i.kind === "ASSIGNMENT" ? "assignment" : i.kind === "MEETING" ? "meeting" : "announcement",
-  author: person(i.authorId, i.author),
+  author: author(i.authorId, i.author, v),
   authorRole: roleOf(i.authorRole),
   title: i.title,
   body: i.body,
@@ -170,7 +181,17 @@ export const toItem = (i: ItemRow, v: ViewContext): CanalItem => ({
   mine: i.authorId === v.userId,
   assignment: toAssignment(i, v),
   meeting: toMeeting(i, v),
-  comments: i.comentarios.map((c) => toComment(c, v.userId)),
+  comments: i.comentarios.map((c) => toComment(c, v)),
 });
 
 export const toCommentView = toComment;
+
+/** Everyone in the channel, one entry per role, in the order of `CANAL_ROLES` then by name. */
+export function participantsOf(v: ViewContext) {
+  return CANAL_ROLES.flatMap((role) =>
+    [...v.people.entries()]
+      .filter(([, p]) => p.roles.has(role))
+      .sort(([, a], [, b]) => fullName(a.person).localeCompare(fullName(b.person), "es"))
+      .map(([id, p]) => ({ person: p.person, role, avatarId: v.avatars.get(id) ?? null })),
+  );
+}

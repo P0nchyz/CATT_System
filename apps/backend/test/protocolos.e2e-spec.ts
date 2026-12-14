@@ -81,8 +81,11 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
       patch: (url: string, body: object = {}) =>
         agent.patch(url).set(CSRF_HEADER, token).send(body),
       del: (url: string) => agent.delete(url).set(CSRF_HEADER, token),
-      upload: (content: Buffer, name = "formato.pdf") =>
-        agent.post("/api/archivos").set(CSRF_HEADER, token).attach(ARCHIVO_FIELD, content, name),
+      upload: (content: Buffer, name = "formato.pdf", query = "") =>
+        agent
+          .post(`/api/archivos${query}`)
+          .set(CSRF_HEADER, token)
+          .attach(ARCHIVO_FIELD, content, name),
       async login(username: string) {
         const res = await api.post("/api/auth/login", { username, password: PASS });
         token = res.body.csrfToken ?? token;
@@ -263,6 +266,44 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
   });
 
   describe("members and invitations", () => {
+    it("people carry their photo: everyone signed in may see it", async () => {
+      const png = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.from("photo"),
+      ]);
+      const photo = async (who: { api: Browser }, extra: string) => {
+        const up = await who.api.upload(
+          Buffer.concat([png, Buffer.from(extra)]),
+          "f.png",
+          "?kind=image",
+        );
+        expect((await who.api.put("/api/profile/avatar", { archivoId: up.body.id })).status).toBe(
+          200,
+        );
+        return up.body.id as string;
+      };
+      const ana = await alumno("2020630001");
+      await alumno("2020630003", "Carla").then((c) => photo(c, "c"));
+      const dir = await profesor("prof.dir");
+      const anaPhoto = await photo(ana, "a");
+      const dirPhoto = await photo(dir, "d");
+      const d = await readyDraft(ana.api, dir.id);
+
+      const detail = (await ana.api.get(`/api/protocolos/${d.id}`)).body;
+      expect(detail.miembros[0].avatarId).toBe(anaPhoto);
+      expect(detail.directores[0].avatarId).toBe(dirPhoto);
+      // Profiles are open to everyone signed in, so an alumno outside the team shows theirs too.
+      const found = (await ana.api.get("/api/protocolos/alumnos?q=2020630003")).body.items;
+      expect(found).toHaveLength(1);
+      expect(found[0].avatarId).toBeTruthy();
+      // Personal sees every photo.
+      const staff = await asAdmin();
+      expect((await staff.get(`/api/protocolos/${d.id}`)).body.miembros[0].avatarId).toBe(anaPhoto);
+      expect((await staff.get("/api/protocolos")).body.items[0].miembros[0].avatarId).toBe(
+        anaPhoto,
+      );
+    });
+
     it("finds students by boleta or name, hiding the ones already in a protocolo", async () => {
       const ana = await alumno("2020630001");
       const beto = await alumno("2020630002", "Beto");

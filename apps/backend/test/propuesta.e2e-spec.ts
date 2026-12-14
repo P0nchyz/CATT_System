@@ -196,11 +196,11 @@ describe("Propuestas and consultas (e2e)", () => {
     expect(((await ana.api.get("/api/consultas/mine")).body.items as unknown[]).length).toBe(1);
     expect((await prof.api.get("/api/propuestas/mine")).body.items[0].pendingConsultas).toBe(1);
 
-    // The profesor sees the inquiries, and so the alumno's profile.
+    // Profiles are open to every signed-in user, inquiry or not.
     const seen = (await prof.api.get(`/api/propuestas/${id}`)).body;
     expect(seen.consultas).toHaveLength(1);
     expect((await prof.api.get(`/api/users/${ana.id}/profile`)).status).toBe(200);
-    expect((await prof.api.get(`/api/users/${beto.id}/profile`)).status).toBe(404);
+    expect((await prof.api.get(`/api/users/${beto.id}/profile`)).status).toBe(200);
     const cid = seen.consultas[0].id as string;
 
     // Withdraw and ask again; a withdrawn inquiry is invisible to the owner.

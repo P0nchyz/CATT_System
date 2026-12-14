@@ -77,6 +77,7 @@ export class EjecucionService {
                 name: m.alumno.user.name,
                 lastName: m.alumno.user.lastName,
                 secondLastName: m.alumno.user.secondLastName,
+                avatarId: null,
               })),
           },
         ];

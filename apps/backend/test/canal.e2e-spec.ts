@@ -297,6 +297,50 @@ describe("Canal: publications, visibility, comments, files and chat (e2e)", () =
       expect((await publish(s, s.sin.api)).body.detail).toBe("not_allowed");
     });
 
+    it("lists everyone with their roles, and photos only where the profile may be seen", async () => {
+      const s = await scene();
+      const png = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.from("photo"),
+      ]);
+      const photo = await s.dir.api.upload(png, "?kind=image", "dir.png");
+      expect(
+        (await s.dir.api.put("/api/profile/avatar", { archivoId: photo.body.id })).status,
+      ).toBe(200);
+
+      const canal = (await s.a.api.get(s.base)).body;
+      const roles = canal.participants.map((p: { role: string }) => p.role);
+      expect(roles).toEqual([
+        "alumno",
+        "alumno",
+        "director",
+        "sinodal",
+        "profesor_seguimiento",
+        "profesor_titular",
+      ]);
+      const dir = canal.participants.find((p: { role: string }) => p.role === "director");
+      expect(dir.person.userId).toBe(s.dir.id);
+      expect(dir.avatarId).toBe(photo.body.id);
+      expect(canal.participants.filter((p: { avatarId: string | null }) => p.avatarId).length).toBe(
+        1,
+      );
+      // Everyone of the stage sees the same list; personal sees it too.
+      expect((await s.sin.api.get(s.base)).body.participants).toHaveLength(6);
+      expect((await s.admin.get(s.base)).body.participants).toHaveLength(6);
+      expect((await s.admin.get(s.base)).body.participants[2].avatarId).toBe(photo.body.id);
+
+      // Authors of publications and comments carry the photo as well.
+      const made = await publish(s, s.dir.api);
+      expect(made.body.author).toMatchObject({ userId: s.dir.id, avatarId: photo.body.id });
+      const commented = await s.a.api.post(`${s.base}/items/${made.body.id}/comments`, {
+        body: "Gracias",
+      });
+      expect(commented.body.author).toMatchObject({ userId: s.a.id, avatarId: null });
+      const again = (await s.b.api.get(s.base)).body.items[0];
+      expect(again.author.avatarId).toBe(photo.body.id);
+      expect(again.comments[0].author.avatarId).toBeNull();
+    });
+
     it("every participant lists their channels, whatever the role", async () => {
       const s = await scene();
       const mine = async (b: Browser) => (await b.get("/api/canal")).body.items;
@@ -1543,7 +1587,7 @@ describe("Canal: publications, visibility, comments, files and chat (e2e)", () =
     });
   });
   describe("reassigning people", () => {
-    it("people of the same stage can open each other's profiles; outsiders cannot", async () => {
+    it("profiles are open to everyone signed in, inside the stage or not", async () => {
       const s = await scene();
       const profile = async (who: Browser, id: string) =>
         (await who.get(`/api/users/${id}/profile`)).status;
@@ -1551,8 +1595,8 @@ describe("Canal: publications, visibility, comments, files and chat (e2e)", () =
         expect(await profile(who.api, s.a.id)).toBe(200);
       }
       expect(await profile(s.a.api, s.b.id)).toBe(200);
-      expect(await profile(s.outsider.api, s.a.id)).toBe(404);
-      expect(await profile(s.stranger.api, s.a.id)).toBe(404);
+      expect(await profile(s.outsider.api, s.a.id)).toBe(200);
+      expect(await profile(s.stranger.api, s.a.id)).toBe(200);
       expect(await profile(s.admin, s.a.id)).toBe(200);
     });
 

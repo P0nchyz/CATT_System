@@ -106,8 +106,8 @@ describe("Profiles (e2e)", () => {
       isSelf: true,
       canEditName: false,
       avatar: null,
-      emails: [{ email: "2020630001@example.com", isPrimary: true, isPublic: false }],
-      phones: [{ phone: "5512345678", isPrimary: true }],
+      emails: [{ email: "2020630001@example.com", isPrimary: true, isPublic: true }],
+      phones: [{ phone: "5512345678", isPrimary: true, isPublic: true }],
     });
     const locked = await ana.api.patch("/api/profile", { name: "Otra" });
     expect(locked.status).toBe(403);
@@ -208,11 +208,10 @@ describe("Profiles (e2e)", () => {
     expect((await p.api.put("/api/profile/socials", { items: [] })).body.socials).toEqual([]);
   });
 
-  it("others see a profile only when allowed, and only what is public", async () => {
+  it("any signed-in user sees any profile; contacts show unless the owner marks them private", async () => {
     const ana = await alumno("2020630001");
     const beto = await alumno("2020630002", "Beto");
     const prof = await profesor("prof.uno");
-    const other = await profesor("prof.dos");
     const staff = await loggedIn("rooty");
     await prof.api.put("/api/profile/socials", {
       items: [
@@ -224,35 +223,40 @@ describe("Profiles (e2e)", () => {
       items: [{ email: "prof@example.com", label: "Trabajo", isPrimary: true, isPublic: true }],
     });
 
-    // Alumnos see profesores (public items only); profesores see profesores; personal sees all.
-    const seen = (await ana.api.get(`/api/users/${prof.id}/profile`)).body;
-    expect(seen).toMatchObject({ name: "prof.uno", username: null, isSelf: false });
-    expect(seen.socials).toHaveLength(1);
-    expect(seen.emails).toHaveLength(1);
-    expect((await other.api.get(`/api/users/${prof.id}/profile`)).status).toBe(200);
+    // Strangers of every type see the public items only; personal sees everything.
+    for (const viewer of [ana.api, beto.api]) {
+      const seen = (await viewer.get(`/api/users/${prof.id}/profile`)).body;
+      expect(seen).toMatchObject({ name: "prof.uno", username: null, isSelf: false });
+      expect(seen.socials).toHaveLength(1);
+      expect(seen.emails).toHaveLength(1);
+    }
     expect((await staff.get(`/api/users/${prof.id}/profile`)).body.socials).toHaveLength(2);
     expect((await staff.get(`/api/users/${prof.id}/profile`)).body.username).toBe("prof.uno");
 
-    // Alumnos are hidden from strangers...
-    expect((await beto.api.get(`/api/users/${ana.id}/profile`)).status).toBe(404);
-    expect((await prof.api.get(`/api/users/${ana.id}/profile`)).status).toBe(404);
-    expect((await staff.get(`/api/users/${ana.id}/profile`)).body.emails).toHaveLength(1);
-    expect((await ana.api.get(`/api/users/${ana.id}/profile`)).body.isSelf).toBe(true);
-    // ...unless they share a protocolo (team, director).
-    const p = await prisma.protocolo.create({
-      data: {
-        title: "T",
-        description: "x",
-        authorId: ana.id,
-        miembros: { create: [{ alumnoId: ana.id }, { alumnoId: beto.id }] },
-        directores: { create: { position: 1, profesorId: prof.id } },
-      },
+    // Alumnos are no longer hidden: their contacts (public by default) show to anyone.
+    const alumna = (await beto.api.get(`/api/users/${ana.id}/profile`)).body;
+    expect(alumna).toMatchObject({ numeroBoleta: "2020630001", username: null });
+    expect(alumna.emails).toHaveLength(1);
+    expect(alumna.emails[0].isPublic).toBe(true);
+    expect((await prof.api.get(`/api/users/${ana.id}/profile`)).body.phones).toHaveLength(1);
+    // Making them private hides them again.
+    const own = (alumna.emails as { id: string }[])[0]!;
+    const hidden = await ana.api.put("/api/profile/emails", {
+      items: [
+        {
+          id: own.id,
+          email: "2020630001@example.com",
+          label: "Principal",
+          isPrimary: true,
+          isPublic: false,
+        },
+      ],
     });
-    expect(p.id).toBeTruthy();
-    const teammate = (await beto.api.get(`/api/users/${ana.id}/profile`)).body;
-    expect(teammate).toMatchObject({ numeroBoleta: "2020630001", username: null, emails: [] });
-    expect((await prof.api.get(`/api/users/${ana.id}/profile`)).status).toBe(200);
-    expect((await other.api.get(`/api/users/${ana.id}/profile`)).status).toBe(404);
+    expect(hidden.status).toBe(200);
+    expect((await beto.api.get(`/api/users/${ana.id}/profile`)).body.emails).toEqual([]);
+    expect((await ana.api.get(`/api/users/${ana.id}/profile`)).body).toMatchObject({
+      isSelf: true,
+    });
     expect(
       (await ana.api.get("/api/users/0198f0a2-0000-7000-8000-000000000000/profile")).status,
     ).toBe(404);
@@ -283,11 +287,11 @@ describe("Profiles (e2e)", () => {
     expect(shown.status).toBe(200);
     expect(shown.headers["content-type"]).toBe("image/png");
     expect(shown.headers["content-disposition"]).toMatch(/^inline/);
-    // A stranger cannot read an alumno's avatar.
+    // Anyone signed in can read an avatar.
     const mine = await ana.api.upload(png("ana"), "?kind=image", "ana.png");
     await ana.api.put("/api/profile/avatar", { archivoId: mine.body.id });
-    expect((await stranger.api.get(`/api/archivos/${mine.body.id}`)).status).toBe(404);
-    expect((await prof.api.get(`/api/archivos/${mine.body.id}`)).status).toBe(404);
+    expect((await stranger.api.get(`/api/archivos/${mine.body.id}`)).status).toBe(200);
+    expect((await prof.api.get(`/api/archivos/${mine.body.id}`)).status).toBe(200);
 
     // Replacing deletes the old file; clearing removes the avatar.
     const next = await prof.api.upload(png("two"), "?kind=image", "b.png");

@@ -5,6 +5,7 @@ definePageMeta({ types: ["personal_catt"] });
 
 const route = useRoute();
 const api = useApi();
+const { ask } = useConfirm();
 const { run, message } = useSubmit();
 const { t } = useI18n();
 
@@ -17,7 +18,12 @@ async function setStatus(status: "active" | "disabled") {
   if (!data.value) return;
   if (
     status === "disabled" &&
-    !confirm(t("alumnos.confirmDisable", { name: fullName(data.value) }))
+    !(await ask({
+      title: t("dialog.disable"),
+      body: t("alumnos.confirmDisable", { name: fullName(data.value) }),
+      confirmLabel: t("dialog.disableLabel"),
+      destructive: true,
+    }))
   )
     return;
   await run(() =>
@@ -41,7 +47,12 @@ const result = (passed: boolean | null) =>
       <dt>{{ $t("alumnos.state") }}</dt>
       <dd>
         {{ $t(`alumnos.statuses.${data.status}`) }}
-        <button v-if="data.status === 'active'" type="button" @click="setStatus('disabled')">
+        <button
+          v-if="data.status === 'active'"
+          type="button"
+          data-variant="danger"
+          @click="setStatus('disabled')"
+        >
           {{ $t("alumnos.disable") }}
         </button>
         <button v-else-if="data.status === 'disabled'" type="button" @click="setStatus('active')">
@@ -60,39 +71,52 @@ const result = (passed: boolean | null) =>
       <dt>{{ $t("alumnos.stage") }}</dt>
       <dd>{{ data.stage ? $t(`grupos.stages.${data.stage}`) : "—" }}</dd>
     </dl>
-    <p v-if="message" role="alert">{{ message }}</p>
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
 
     <h2>{{ $t("alumnos.attempts") }}</h2>
     <p v-if="!data.attempts.length">{{ $t("alumnos.noAttempts") }}</p>
-    <table v-else>
-      <thead>
-        <tr>
-          <th>{{ $t("alumnos.stage") }}</th>
-          <th>{{ $t("alumnos.protocolo") }}</th>
-          <th>{{ $t("alumnos.grupo") }}</th>
-          <th>{{ $t("alumnos.periodo") }}</th>
-          <th>{{ $t("alumnos.seguimiento") }}</th>
-          <th>{{ $t("alumnos.presentation") }}</th>
-          <th>{{ $t("alumnos.finalGrade") }}</th>
-          <th>{{ $t("alumnos.result") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="x in data.attempts" :key="x.ejecucionId">
-          <td>{{ $t(`grupos.stages.${x.stage}`) }}</td>
-          <td>
-            <NuxtLink :to="`/protocolos/${x.protocolo.id}`">{{ x.protocolo.title }}</NuxtLink>
-          </td>
-          <td>
-            <NuxtLink :to="`/canal/${x.ejecucionId}`">{{ x.grupo }}</NuxtLink>
-          </td>
-          <td>{{ x.periodo }}</td>
-          <td>{{ x.seguimiento ?? "—" }}</td>
-          <td>{{ x.presentation ?? "—" }}</td>
-          <td>{{ x.finalGrade ?? "—" }}</td>
-          <td>{{ result(x.passed) }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div
+      v-else
+      class="table-wrap"
+      role="region"
+      :aria-label="$t('table.alumnoEtapas')"
+      tabindex="0"
+    >
+      <table>
+        <caption class="sr-only">
+          {{
+            $t("table.alumnoEtapas")
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th>{{ $t("alumnos.stage") }}</th>
+            <th>{{ $t("alumnos.protocolo") }}</th>
+            <th>{{ $t("alumnos.grupo") }}</th>
+            <th>{{ $t("alumnos.periodo") }}</th>
+            <th>{{ $t("alumnos.seguimiento") }}</th>
+            <th>{{ $t("alumnos.presentation") }}</th>
+            <th>{{ $t("alumnos.finalGrade") }}</th>
+            <th>{{ $t("alumnos.result") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="x in data.attempts" :key="x.ejecucionId">
+            <td>{{ $t(`grupos.stages.${x.stage}`) }}</td>
+            <td>
+              <NuxtLink :to="`/protocolos/${x.protocolo.id}`">{{ x.protocolo.title }}</NuxtLink>
+            </td>
+            <td>
+              <NuxtLink :to="`/canal/${x.ejecucionId}`">{{ x.grupo }}</NuxtLink>
+            </td>
+            <td>{{ x.periodo }}</td>
+            <td>{{ x.seguimiento ?? "—" }}</td>
+            <td>{{ x.presentation ?? "—" }}</td>
+            <td>{{ x.finalGrade ?? "—" }}</td>
+            <td>{{ result(x.passed) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </PageSection>
 </template>

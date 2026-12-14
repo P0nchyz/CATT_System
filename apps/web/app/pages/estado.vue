@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ access: "restricted" });
+definePageMeta({ access: "restricted", layout: "auth" });
 
 const api = useApi();
 const { user, load } = useAuth();
@@ -26,27 +26,33 @@ async function reapply() {
       <h2>{{ $t("status.reapply") }}</h2>
       <p>{{ $t("status.reapplyHint") }}</p>
       <form @submit.prevent="reapply">
-        <FormField v-slot="{ id }" :label="$t('person.name')" :errors="fieldErrors.name">
-          <input :id="id" v-model="form.name" />
-        </FormField>
-        <FormField v-slot="{ id }" :label="$t('person.lastName')" :errors="fieldErrors.lastName">
-          <input :id="id" v-model="form.lastName" />
+        <FormField v-slot="{ id, a11y }" :label="$t('person.name')" :errors="fieldErrors.name">
+          <input :id="id" v-bind="a11y" v-model="form.name" />
         </FormField>
         <FormField
-          v-slot="{ id }"
+          v-slot="{ id, a11y }"
+          :label="$t('person.lastName')"
+          :errors="fieldErrors.lastName"
+        >
+          <input :id="id" v-bind="a11y" v-model="form.lastName" />
+        </FormField>
+        <FormField
+          v-slot="{ id, a11y }"
           :label="$t('person.secondLastName')"
           :errors="fieldErrors.secondLastName"
         >
-          <input :id="id" v-model="form.secondLastName" />
+          <input :id="id" v-bind="a11y" v-model="form.secondLastName" />
         </FormField>
-        <FormField v-slot="{ id }" :label="$t('person.email')" :errors="fieldErrors.email">
-          <input :id="id" v-model="form.email" type="email" />
+        <FormField v-slot="{ id, a11y }" :label="$t('person.email')" :errors="fieldErrors.email">
+          <input :id="id" v-bind="a11y" v-model="form.email" type="email" />
         </FormField>
-        <FormField v-slot="{ id }" :label="$t('person.phone')" :errors="fieldErrors.phone">
-          <input :id="id" v-model="form.phone" type="tel" />
+        <FormField v-slot="{ id, a11y }" :label="$t('person.phone')" :errors="fieldErrors.phone">
+          <input :id="id" v-bind="a11y" v-model="form.phone" type="tel" />
         </FormField>
-        <p v-if="message" role="alert">{{ message }}</p>
-        <button type="submit" :disabled="pending">{{ $t("status.submit") }}</button>
+        <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
+        <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+          {{ $t("status.submit") }}
+        </button>
       </form>
     </template>
   </PageSection>

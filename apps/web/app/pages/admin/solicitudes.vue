@@ -36,51 +36,61 @@ const deny = (userId: string) =>
         <option value="denied">{{ $t("registrations.denied") }}</option>
       </select>
     </label>
-    <p v-if="message" role="alert">{{ message }}</p>
-    <p v-if="!data?.items.length">{{ $t("registrations.empty") }}</p>
-    <table v-else>
-      <thead>
-        <tr>
-          <th>{{ $t("register.boleta") }}</th>
-          <th>{{ $t("registrations.applicant") }}</th>
-          <th>{{ $t("person.email") }}</th>
-          <th>{{ $t("person.phone") }}</th>
-          <th>{{ $t("registrations.submitted") }}</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="a in data.items" :key="a.userId">
-          <td>{{ a.numeroBoleta }}</td>
-          <td>{{ [a.name, a.lastName, a.secondLastName].filter(Boolean).join(" ") }}</td>
-          <td>{{ a.email }}</td>
-          <td>{{ a.phone }}</td>
-          <td>{{ new Date(a.submittedAt).toLocaleString() }}</td>
-          <td>
-            <template v-if="denying === a.userId">
-              <input v-model="reason" :placeholder="$t('registrations.reason')" maxlength="500" />
-              <button type="button" @click="deny(a.userId)">{{ $t("common.confirm") }}</button>
-              <button type="button" @click="denying = null">{{ $t("common.cancel") }}</button>
-            </template>
-            <template v-else>
-              <button type="button" @click="act(a.userId, '/approve', 'POST')">
-                {{ $t("registrations.approve") }}
-              </button>
-              <button
-                v-if="a.status === 'pending_review'"
-                type="button"
-                @click="denying = a.userId"
-              >
-                {{ $t("registrations.deny") }}
-              </button>
-              <button type="button" @click="act(a.userId, '', 'DELETE')">
-                {{ $t("registrations.release") }}
-              </button>
-            </template>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
+    <UiEmptyState v-if="!data?.items.length">{{ $t("registrations.empty") }}</UiEmptyState>
+    <div v-else class="table-wrap" role="region" :aria-label="$t('table.solicitudes')" tabindex="0">
+      <table>
+        <caption class="sr-only">
+          {{
+            $t("table.solicitudes")
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th>{{ $t("register.boleta") }}</th>
+            <th>{{ $t("registrations.applicant") }}</th>
+            <th>{{ $t("person.email") }}</th>
+            <th>{{ $t("person.phone") }}</th>
+            <th>{{ $t("registrations.submitted") }}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="a in data.items" :key="a.userId">
+            <td>{{ a.numeroBoleta }}</td>
+            <td>{{ [a.name, a.lastName, a.secondLastName].filter(Boolean).join(" ") }}</td>
+            <td>{{ a.email }}</td>
+            <td>{{ a.phone }}</td>
+            <td>{{ formatDateTime(a.submittedAt) }}</td>
+            <td>
+              <template v-if="denying === a.userId">
+                <input v-model="reason" :placeholder="$t('registrations.reason')" maxlength="500" />
+                <button type="button" @click="deny(a.userId)">{{ $t("common.confirm") }}</button>
+                <button type="button" data-variant="tertiary" @click="denying = null">
+                  {{ $t("common.cancel") }}
+                </button>
+              </template>
+              <template v-else>
+                <button type="button" @click="act(a.userId, '/approve', 'POST')">
+                  {{ $t("registrations.approve") }}
+                </button>
+                <button
+                  v-if="a.status === 'pending_review'"
+                  type="button"
+                  data-variant="danger"
+                  @click="denying = a.userId"
+                >
+                  {{ $t("registrations.deny") }}
+                </button>
+                <button type="button" @click="act(a.userId, '', 'DELETE')">
+                  {{ $t("registrations.release") }}
+                </button>
+              </template>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <!-- Paging: `data.nextCursor` -> `?after=`. Left out of the skeleton. -->
   </PageSection>
 </template>

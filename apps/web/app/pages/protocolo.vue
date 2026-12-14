@@ -12,6 +12,7 @@ import type {
 definePageMeta({ types: ["alumno"] });
 
 const api = useApi();
+const { ask } = useConfirm();
 const { t } = useI18n();
 const { pending, error, message, fieldErrors, run } = useSubmit();
 
@@ -102,7 +103,13 @@ async function leave() {
     api<{ deleted: boolean }>(`/protocolos/${id}/leave`, { method: "POST", body: {} }),
   );
   if (!res && error.value?.problem.detail === "last_member") {
-    if (!confirm(t("protocolo.confirmDelete"))) return;
+    const sure = await ask({
+      title: t("dialog.protocoloLeave"),
+      body: t("protocolo.confirmDelete"),
+      confirmLabel: t("dialog.protocoloLeaveLabel"),
+      destructive: true,
+    });
+    if (!sure) return;
     res = await run(() =>
       api<{ deleted: boolean }>(`/protocolos/${id}/leave`, {
         method: "POST",
@@ -165,135 +172,238 @@ useLive(
 
 <template>
   <PageSection :title="protocolo ? protocolo.title : $t('protocolo.title')">
-    <p v-if="message" role="alert">{{ message }}</p>
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
 
     <!-- Not in a protocolo -->
-    <template v-if="!protocolo">
-      <h2>{{ $t("protocolo.invitations") }}</h2>
-      <p v-if="!invitations?.items.length">{{ $t("protocolo.noInvitations") }}</p>
-      <ul v-else>
-        <li v-for="i in invitations.items" :key="i.protocoloId">
-          {{ i.title }} — <PersonLink :person="i.invitedBy" />
-          <button type="button" :disabled="pending" @click="accept(i.protocoloId)">
-            {{ $t("protocolo.accept") }}
-          </button>
-          <button type="button" :disabled="pending" @click="reject(i.protocoloId)">
-            {{ $t("protocolo.reject") }}
-          </button>
-        </li>
-      </ul>
-      <h2>{{ $t("protocolo.new") }}</h2>
-      <form @submit.prevent="create">
-        <FormField v-slot="{ id }" :label="$t('protocolo.name')" :errors="fieldErrors.title">
-          <input :id="id" v-model="createForm.title" maxlength="200" required />
-        </FormField>
-        <FormField
-          v-slot="{ id }"
-          :label="$t('protocolo.description')"
-          :errors="fieldErrors.description"
-        >
-          <textarea :id="id" v-model="createForm.description" maxlength="4000" />
-        </FormField>
-        <button type="submit" :disabled="pending">{{ $t("protocolo.create") }}</button>
-      </form>
-    </template>
-
-    <!-- In a protocolo -->
-    <template v-else>
-      <ProtocoloInfo :protocolo="protocolo" />
-
-      <template v-if="protocolo.canEdit || protocolo.canRestructure">
-        <h2>{{ $t("protocolo.editText") }}</h2>
-        <form @submit.prevent="saveText">
-          <FormField v-slot="{ id }" :label="$t('protocolo.name')" :errors="fieldErrors.title">
-            <input :id="id" v-model="edit.title" maxlength="200" required />
+    <div v-if="!protocolo" class="proto-start">
+      <section class="panel" aria-labelledby="proto-inv">
+        <h2 id="proto-inv">{{ $t("protocolo.invitations") }}</h2>
+        <UiEmptyState v-if="!invitations?.items.length" icon="users">{{
+          $t("protocolo.noInvitations")
+        }}</UiEmptyState>
+        <ul v-else class="invite-list">
+          <li v-for="i in invitations.items" :key="i.protocoloId" class="invite-card">
+            <p class="invite-title">{{ i.title }}</p>
+            <UiPersonRow :person="i.invitedBy" :sub="formatDate(i.createdAt.slice(0, 10))" />
+            <div class="form-actions">
+              <button
+                type="button"
+                :disabled="pending"
+                :aria-busy="pending || undefined"
+                @click="accept(i.protocoloId)"
+              >
+                {{ $t("protocolo.accept") }}
+              </button>
+              <button
+                type="button"
+                :disabled="pending"
+                data-variant="danger-quiet"
+                :aria-busy="pending || undefined"
+                @click="reject(i.protocoloId)"
+              >
+                {{ $t("protocolo.reject") }}
+              </button>
+            </div>
+          </li>
+        </ul>
+      </section>
+      <section class="panel" aria-labelledby="proto-new">
+        <h2 id="proto-new">{{ $t("protocolo.new") }}</h2>
+        <form @submit.prevent="create">
+          <FormField
+            v-slot="{ id, a11y }"
+            :label="$t('protocolo.name')"
+            :errors="fieldErrors.title"
+          >
+            <input :id="id" v-bind="a11y" v-model="createForm.title" maxlength="200" required />
           </FormField>
           <FormField
-            v-slot="{ id }"
+            v-slot="{ id, a11y }"
             :label="$t('protocolo.description')"
             :errors="fieldErrors.description"
           >
-            <textarea :id="id" v-model="edit.description" maxlength="4000" />
+            <textarea
+              :id="id"
+              v-bind="a11y"
+              v-model="createForm.description"
+              rows="5"
+              maxlength="4000"
+            />
           </FormField>
-          <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
-        </form>
-
-        <h2>{{ $t("protocolo.formato") }}</h2>
-        <FormField v-slot="{ id }" :label="$t('protocolo.formatoHint')">
-          <input
-            :id="id"
-            type="file"
-            accept="application/pdf"
-            :disabled="pending"
-            @change="uploadFormato"
-          />
-        </FormField>
-
-        <template v-if="protocolo.canRestructure">
-          <p>{{ $t("protocolo.restructureHint") }}</p>
-          <button type="button" :disabled="pending" @click="restructure">
-            {{ $t("protocolo.restructure") }}
+          <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+            {{ $t("protocolo.create") }}
           </button>
-        </template>
-      </template>
-
-      <template v-if="protocolo.canEdit">
-        <h2>{{ $t("protocolo.directores") }}</h2>
-        <p v-if="!choices?.periodoLabel">{{ $t("protocolo.noPeriod") }}</p>
-        <form @submit.prevent="saveDirectores">
-          <DirectorSlot
-            v-model="slots[0]"
-            :label="$t('protocolo.director1')"
-            :profesores="choices?.items ?? []"
-            :externos="externos?.items ?? []"
-            :other-user-id="slots[1].userId"
-          />
-          <DirectorSlot
-            v-model="slots[1]"
-            :label="$t('protocolo.director2')"
-            :profesores="choices?.items ?? []"
-            :externos="externos?.items ?? []"
-            :other-user-id="slots[0].userId"
-          />
-          <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
         </form>
+      </section>
+    </div>
 
-        <h2>{{ $t("protocolo.invite") }}</h2>
-        <form @submit.prevent="search">
-          <FormField v-slot="{ id }" :label="$t('protocolo.searchHint')" :errors="fieldErrors.q">
-            <input :id="id" v-model="query" minlength="3" required />
-          </FormField>
-          <button type="submit" :disabled="pending">{{ $t("protocolo.search") }}</button>
-        </form>
-        <ul>
-          <li v-for="a in found" :key="a.userId">
-            <PersonLink :person="a" /> ({{ a.numeroBoleta }})
-            <button type="button" :disabled="pending" @click="invite(a.userId)">
-              {{ $t("protocolo.sendInvite") }}
-            </button>
-          </li>
-        </ul>
-        <template v-if="protocolo.invitaciones.length">
-          <h2>{{ $t("protocolo.pendingInvites") }}</h2>
-          <ul>
-            <li v-for="a in protocolo.invitaciones" :key="a.userId">
-              <PersonLink :person="a" /> ({{ a.numeroBoleta }})
-              <button type="button" :disabled="pending" @click="cancelInvite(a.userId)">
-                {{ $t("common.cancel") }}
-              </button>
-            </li>
-          </ul>
-        </template>
-
-        <h2>{{ $t("protocolo.submitTitle") }}</h2>
-        <p>{{ $t("protocolo.submitHint") }}</p>
-        <button type="button" :disabled="pending" @click="submit">
+    <!-- In a protocolo -->
+    <ProtocoloInfo v-else :protocolo="protocolo">
+      <template v-if="protocolo.canEdit" #banner-actions>
+        <button type="button" :disabled="pending" :aria-busy="pending || undefined" @click="submit">
           {{ $t("protocolo.submit") }}
         </button>
-        <button type="button" :disabled="pending" @click="leave">
-          {{ $t("protocolo.leave") }}
-        </button>
       </template>
-    </template>
+
+      <template v-if="protocolo.canEdit || protocolo.canRestructure" #resumen-extra>
+        <section class="panel" aria-labelledby="proto-edit">
+          <h2 id="proto-edit">{{ $t("protocolo.editText") }}</h2>
+          <form @submit.prevent="saveText">
+            <FormField
+              v-slot="{ id, a11y }"
+              :label="$t('protocolo.name')"
+              :errors="fieldErrors.title"
+            >
+              <input :id="id" v-bind="a11y" v-model="edit.title" maxlength="200" required />
+            </FormField>
+            <FormField
+              v-slot="{ id, a11y }"
+              :label="$t('protocolo.description')"
+              :errors="fieldErrors.description"
+            >
+              <textarea
+                :id="id"
+                v-bind="a11y"
+                v-model="edit.description"
+                rows="6"
+                maxlength="4000"
+              />
+            </FormField>
+            <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+              {{ $t("common.save") }}
+            </button>
+          </form>
+        </section>
+
+        <section class="panel" aria-labelledby="proto-formato">
+          <h2 id="proto-formato">{{ $t("protocolo.formato") }}</h2>
+          <FormField v-slot="{ id, a11y }" :label="$t('protocolo.formatoHint')">
+            <input
+              :id="id"
+              v-bind="a11y"
+              type="file"
+              accept="application/pdf"
+              :disabled="pending"
+              @change="uploadFormato"
+            />
+          </FormField>
+          <template v-if="protocolo.canRestructure">
+            <UiAlert tone="info">{{ $t("protocolo.restructureHint") }}</UiAlert>
+            <div class="form-actions">
+              <button
+                type="button"
+                :disabled="pending"
+                :aria-busy="pending || undefined"
+                @click="restructure"
+              >
+                {{ $t("protocolo.restructure") }}
+              </button>
+            </div>
+          </template>
+        </section>
+      </template>
+
+      <template v-if="protocolo.canEdit" #equipo-extra>
+        <section class="panel" aria-labelledby="proto-edit-dir">
+          <h2 id="proto-edit-dir">{{ $t("protocolo.directores") }}</h2>
+          <UiAlert v-if="!choices?.periodoLabel" tone="warning">{{
+            $t("protocolo.noPeriod")
+          }}</UiAlert>
+          <form @submit.prevent="saveDirectores">
+            <DirectorSlot
+              v-model="slots[0]"
+              :label="$t('protocolo.director1')"
+              :profesores="choices?.items ?? []"
+              :externos="externos?.items ?? []"
+              :other-user-id="slots[1].userId"
+            />
+            <DirectorSlot
+              v-model="slots[1]"
+              :label="$t('protocolo.director2')"
+              :profesores="choices?.items ?? []"
+              :externos="externos?.items ?? []"
+              :other-user-id="slots[0].userId"
+            />
+            <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+              {{ $t("common.save") }}
+            </button>
+          </form>
+        </section>
+
+        <section class="panel" aria-labelledby="proto-invite">
+          <h2 id="proto-invite">{{ $t("protocolo.invite") }}</h2>
+          <form class="search-row" role="search" @submit.prevent="search">
+            <FormField
+              v-slot="{ id, a11y }"
+              :label="$t('protocolo.searchHint')"
+              :errors="fieldErrors.q"
+            >
+              <input :id="id" v-bind="a11y" v-model="query" minlength="3" required />
+            </FormField>
+            <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+              {{ $t("protocolo.search") }}
+            </button>
+          </form>
+          <ul v-if="found.length" class="person-list">
+            <li v-for="a in found" :key="a.userId">
+              <UiPersonRow :person="a" :sub="`${$t('protocoloUi.boleta')}: ${a.numeroBoleta}`">
+                <button
+                  type="button"
+                  :disabled="pending"
+                  :aria-busy="pending || undefined"
+                  @click="invite(a.userId)"
+                >
+                  {{ $t("protocolo.sendInvite") }}
+                </button>
+              </UiPersonRow>
+            </li>
+          </ul>
+          <template v-if="protocolo.invitaciones.length">
+            <h3>{{ $t("protocolo.pendingInvites") }}</h3>
+            <ul class="person-list">
+              <li v-for="a in protocolo.invitaciones" :key="a.userId">
+                <UiPersonRow :person="a" :sub="`${$t('protocoloUi.boleta')}: ${a.numeroBoleta}`">
+                  <button
+                    type="button"
+                    :disabled="pending"
+                    data-variant="tertiary"
+                    :aria-busy="pending || undefined"
+                    @click="cancelInvite(a.userId)"
+                  >
+                    {{ $t("common.cancel") }}
+                  </button>
+                </UiPersonRow>
+              </li>
+            </ul>
+          </template>
+        </section>
+      </template>
+
+      <template v-if="protocolo.canEdit" #acciones>
+        <section class="panel" aria-labelledby="proto-submit">
+          <h2 id="proto-submit">{{ $t("protocolo.submitTitle") }}</h2>
+          <UiAlert tone="info">{{ $t("protocolo.submitHint") }}</UiAlert>
+          <div class="form-actions">
+            <button
+              type="button"
+              :disabled="pending"
+              :aria-busy="pending || undefined"
+              @click="submit"
+            >
+              {{ $t("protocolo.submit") }}
+            </button>
+            <button
+              type="button"
+              :disabled="pending"
+              data-variant="danger"
+              :aria-busy="pending || undefined"
+              @click="leave"
+            >
+              {{ $t("protocolo.leave") }}
+            </button>
+          </div>
+        </section>
+      </template>
+    </ProtocoloInfo>
   </PageSection>
 </template>

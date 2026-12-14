@@ -313,6 +313,7 @@ export class ProtocoloSinodalService {
       name: u.user.name,
       lastName: u.user.lastName,
       secondLastName: u.user.secondLastName,
+      avatarId: null, // filled in per viewer by PersonPhotosInterceptor
     });
     return {
       items: rows.map((r) => {

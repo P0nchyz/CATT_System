@@ -22,6 +22,10 @@ export const personRefSchema = z.object({
 });
 export type PersonRef = z.infer<typeof personRefSchema>;
 
+/** A person with their photo (`/archivos/:id`); null where the viewer may not see the profile. */
+export const personPhotoSchema = personRefSchema.extend({ avatarId: z.string().nullable() });
+export type PersonPhoto = z.infer<typeof personPhotoSchema>;
+
 /** A protocolo's run of one stage, as the protocolo's own page shows it. */
 export const ejecucionRefSchema = z.object({
   id: z.string(),

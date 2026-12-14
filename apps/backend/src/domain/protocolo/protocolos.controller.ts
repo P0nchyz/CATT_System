@@ -13,7 +13,9 @@ import {
   Put,
   Query,
   type PipeTransform,
+  UseInterceptors,
 } from "@nestjs/common";
+import { PersonPhotosInterceptor } from "../profile/index.js";
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
   approveFormatRequestSchema,
@@ -80,6 +82,7 @@ const slotPipe: PipeTransform<string, number> = {
  * Static routes come first so `:id` does not swallow them.
  */
 @ApiTags("protocolos")
+@UseInterceptors(PersonPhotosInterceptor)
 @Controller("protocolos")
 export class ProtocolosController {
   constructor(

@@ -85,6 +85,7 @@ const alumnoRef = (a: {
   name: a.user.name,
   lastName: a.user.lastName,
   secondLastName: a.user.secondLastName,
+  avatarId: null, // filled in per viewer by PersonPhotosInterceptor
 });
 
 /** An approved externo may be picked before they accept their invitation (no account yet). */
@@ -129,23 +130,6 @@ export class ProtocoloService {
     });
     // Members, directores and staff can download the formato of a protocolo they can see.
     archivos.registerUsage((tx, id) => fileInUse(tx, id));
-    // Anyone who can see a protocolo may see the profiles of its members and directores.
-    profiles.registerRelation(async (viewerId, targetId) => {
-      const viewer = await this.prisma.user.findUnique({ where: { id: viewerId } });
-      if (!viewer) return false;
-      const rows = await this.prisma.protocolo.findMany({
-        where: {
-          OR: [
-            { miembros: { some: { alumnoId: targetId } } },
-            { directores: { some: { OR: [{ profesorId: targetId }, { externoId: targetId }] } } },
-          ],
-        },
-        include: detailInclude,
-      });
-      const jefeOf = await this.jefeAcademiaId(viewerId);
-      const memberOf = await this.academiasOf(viewerId);
-      return rows.some((p) => canSee(p, { userId: viewerId, type: viewer.type }, jefeOf, memberOf));
-    });
     archivos.registerReader(async (userId, archivoId) => {
       const p = await this.prisma.protocolo.findFirst({
         where: {
@@ -1035,6 +1019,7 @@ function toDetail(
           name: r.name,
           lastName: r.lastName,
           secondLastName: r.secondLastName,
+          avatarId: null,
           solicitud: {
             email: r.email,
             phone: r.phone,
@@ -1052,6 +1037,7 @@ function toDetail(
         name: person.user.name,
         lastName: person.user.lastName,
         secondLastName: person.user.secondLastName,
+        avatarId: null,
         solicitud: null,
       };
     }),
@@ -1095,6 +1081,7 @@ const person = (u: {
   name: u.user.name,
   lastName: u.user.lastName,
   secondLastName: u.user.secondLastName,
+  avatarId: null, // filled in per viewer by PersonPhotosInterceptor
 });
 
 /**

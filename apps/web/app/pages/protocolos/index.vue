@@ -24,21 +24,57 @@ useLive(["protocolos"], refresh);
 
 <template>
   <PageSection :title="isStaff ? $t('protocolo.all') : $t('protocolo.directed')">
-    <FormField v-if="isStaff" v-slot="{ id }" :label="$t('protocolo.state')">
-      <select :id="id" v-model="state">
-        <option value="">—</option>
-        <option v-for="s in PROTOCOLO_STATES" :key="s" :value="s">
-          {{ $t(`protocolo.states.${s}`) }}
-        </option>
-      </select>
-    </FormField>
-    <p v-if="!data?.items.length">{{ $t("protocolo.noneDirected") }}</p>
-    <ul v-else>
-      <li v-for="p in data.items" :key="p.id">
-        <NuxtLink :to="`/protocolos/${p.id}`">{{ p.title }}</NuxtLink>
-        — {{ $t(`protocolo.states.${p.state}`) }}
-        <strong v-if="p.track === 'recovery'">· {{ $t("protocolo.recovery") }}</strong>
-        <template v-if="p.publicId"> · {{ p.publicId }}</template>
+    <div v-if="isStaff" class="toolbar">
+      <FormField v-slot="{ id, a11y }" :label="$t('protocolo.state')">
+        <select :id="id" v-bind="a11y" v-model="state">
+          <option value="">{{ $t("protocoloUi.all") }}</option>
+          <option v-for="s in PROTOCOLO_STATES" :key="s" :value="s">
+            {{ $t(`protocolo.states.${s}`) }}
+          </option>
+        </select>
+      </FormField>
+      <p v-if="data?.items.length" class="toolbar-count">{{ data.items.length }}</p>
+    </div>
+    <UiEmptyState v-if="!data?.items.length" icon="file-text">{{
+      $t("protocolo.noneDirected")
+    }}</UiEmptyState>
+    <ul v-else class="card-list">
+      <li v-for="p in data.items" :key="p.id" class="list-card">
+        <div class="list-card-head">
+          <NuxtLink :to="`/protocolos/${p.id}`" class="list-card-title">{{ p.title }}</NuxtLink>
+        </div>
+        <p class="list-card-badges">
+          <UiStatusBadge v-if="p.publicId" tone="neutral" :label="p.publicId" />
+          <StateBadge vocab="protocolo" :state="p.state" />
+          <UiStatusBadge
+            v-if="p.track === 'recovery'"
+            tone="warning"
+            :label="$t('protocolo.recovery')"
+          />
+        </p>
+        <span
+          v-if="p.state !== 'canceled'"
+          class="mini-progress"
+          role="img"
+          :aria-label="`${$t('protocoloUi.path')}: ${$t(`protocoloUi.phases.${PROTOCOLO_PHASES[protocoloPhaseIndex(p.state)]!.id}`)}`"
+        >
+          <span
+            :style="{
+              width: `${((protocoloPhaseIndex(p.state) + 1) / PROTOCOLO_PHASES.length) * 100}%`,
+            }"
+          />
+        </span>
+        <p class="list-card-people">
+          <span class="avatar-stack" aria-hidden="true">
+            <UiAvatar
+              v-for="m in p.miembros.slice(0, 3)"
+              :key="m.userId"
+              :name="fullName(m)"
+              :size="28"
+            />
+          </span>
+          {{ p.miembros.map((m) => fullName(m)).join(", ") }}
+        </p>
       </li>
     </ul>
   </PageSection>

@@ -353,4 +353,57 @@ describe("Messaging (e2e)", () => {
     await s.prof.api.post(`/api/propuestas/${others[2]!.p}/archive`);
     for (const o of others) expect(await state(o.conv)).toBe("CLOSED");
   });
+
+  it("the list previews the last message and shows photos; the detail tells who has read up to when", async () => {
+    const s = await setup();
+    await accept(s);
+    const staff = await loggedIn("rooty");
+    const conv = (await s.ana.api.get("/api/conversations")).body.items[0].id as string;
+    const photo = await s.prof.api.upload(png("p"), "?kind=image", "p.png");
+    expect((await s.prof.api.put("/api/profile/avatar", { archivoId: photo.body.id })).status).toBe(
+      200,
+    );
+
+    // Nothing sent yet.
+    const empty = (await s.ana.api.get("/api/conversations")).body.items[0];
+    expect(empty.lastMessage).toBeNull();
+    // A profesor's photo is visible to the student of their conversation.
+    expect(
+      empty.participants.find((p: { userId: string }) => p.userId === s.prof.id).avatarId,
+    ).toBe(photo.body.id);
+
+    const sent = await s.ana.api.post(`/api/conversations/${conv}/messages`, {
+      body: "  Hola   profe,\n  una duda " + "x".repeat(100),
+    });
+    const listed = (await s.prof.api.get("/api/conversations")).body.items[0];
+    expect(listed.lastMessage).toMatchObject({
+      authorId: s.ana.id,
+      deleted: false,
+      attachments: 0,
+    });
+    expect(listed.lastMessage.preview).toHaveLength(80);
+    expect(listed.lastMessage.preview.startsWith("Hola profe, una duda xxx")).toBe(true);
+
+    // Receipts: the profesor has not read it yet; after reading, the student sees it.
+    const before = (await s.ana.api.get(`/api/conversations/${conv}`)).body.reads;
+    expect(before).toHaveLength(1);
+    expect(before[0].userId).toBe(s.prof.id);
+    expect(before[0].lastReadAt < sent.body.createdAt).toBe(true);
+    await s.prof.api.post(`/api/conversations/${conv}/read`);
+    const after = (await s.ana.api.get(`/api/conversations/${conv}`)).body.reads;
+    expect(after[0].lastReadAt >= sent.body.createdAt).toBe(true);
+    // Personal reads the conversation but neither takes part nor sees receipts, and their list
+    // carries no content.
+    expect((await staff.get(`/api/conversations/${conv}`)).body.reads).toEqual([]);
+    const all = (await staff.get("/api/conversations/all")).body.items[0];
+    expect(all.lastMessage).toBeNull();
+    expect(all.participants.every((p: { avatarId: string | null }) => p.avatarId === null)).toBe(
+      true,
+    );
+
+    // A deleted message shows no text in the preview.
+    await s.ana.api.delete(`/api/messages/${sent.body.id}`);
+    const gone = (await s.prof.api.get("/api/conversations")).body.items[0].lastMessage;
+    expect(gone).toMatchObject({ preview: "", deleted: true });
+  });
 });

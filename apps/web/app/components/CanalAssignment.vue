@@ -84,7 +84,7 @@ async function grade() {
     <ul v-if="assignment.rubric.length">
       <li v-for="c in assignment.rubric" :key="c.id">{{ c.title }} ({{ c.maxPoints }})</li>
     </ul>
-    <p v-if="message" role="alert">{{ message }}</p>
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
 
     <!-- what was handed in -->
     <template v-if="assignment.submission">
@@ -116,7 +116,7 @@ async function grade() {
       <ul>
         <li v-for="f in files" :key="f.id">{{ f.filename }}</li>
       </ul>
-      <button type="submit" :disabled="pending">
+      <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
         {{ assignment.submission ? $t("canal.replace") : $t("canal.submit") }}
       </button>
     </form>
@@ -150,7 +150,9 @@ async function grade() {
           <input v-model="r.comment" maxlength="1000" />
         </label>
       </fieldset>
-      <button type="submit" :disabled="pending">{{ $t("canal.saveGrades") }}</button>
+      <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+        {{ $t("canal.saveGrades") }}
+      </button>
     </form>
 
     <!-- an alumno's own grade -->

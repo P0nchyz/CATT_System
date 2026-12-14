@@ -23,29 +23,32 @@ async function submit() {
     <p>{{ $t("username.current", { username: user?.username }) }}</p>
     <form @submit.prevent="submit">
       <FormField
-        v-slot="{ id }"
+        v-slot="{ id, a11y }"
         :label="$t('username.new')"
         :hint="$t('invitation.usernameHint')"
         :errors="fieldErrors.username"
       >
-        <input :id="id" v-model="form.username" autocomplete="username" required />
+        <input :id="id" v-bind="a11y" v-model="form.username" autocomplete="username" required />
       </FormField>
       <FormField
-        v-slot="{ id }"
+        v-slot="{ id, a11y }"
         :label="$t('password.current')"
         :errors="fieldErrors.currentPassword"
       >
         <input
           :id="id"
+          v-bind="a11y"
           v-model="form.currentPassword"
           type="password"
           autocomplete="current-password"
           required
         />
       </FormField>
-      <p v-if="message" role="alert">{{ message }}</p>
+      <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
       <p v-if="done">{{ $t("username.done") }}</p>
-      <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
+      <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+        {{ $t("common.save") }}
+      </button>
     </form>
   </PageSection>
 </template>

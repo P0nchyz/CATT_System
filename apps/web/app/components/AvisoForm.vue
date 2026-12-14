@@ -65,12 +65,12 @@ async function submit() {
 
 <template>
   <form @submit.prevent="submit">
-    <p v-if="message" role="alert">{{ message }}</p>
-    <FormField v-slot="{ id }" :label="$t('avisos.fieldTitle')" :errors="fieldErrors.title">
-      <input :id="id" v-model="form.title" maxlength="200" required />
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
+    <FormField v-slot="{ id, a11y }" :label="$t('avisos.fieldTitle')" :errors="fieldErrors.title">
+      <input :id="id" v-bind="a11y" v-model="form.title" maxlength="200" required />
     </FormField>
-    <FormField v-slot="{ id }" :label="$t('avisos.fieldBody')" :errors="fieldErrors.body">
-      <textarea :id="id" v-model="form.body" maxlength="4000" rows="6" />
+    <FormField v-slot="{ id, a11y }" :label="$t('avisos.fieldBody')" :errors="fieldErrors.body">
+      <textarea :id="id" v-bind="a11y" v-model="form.body" maxlength="4000" rows="6" />
     </FormField>
 
     <fieldset>
@@ -89,12 +89,12 @@ async function submit() {
       {{ $t("avisos.fieldPinned") }}
     </label>
     <FormField
-      v-slot="{ id }"
+      v-slot="{ id, a11y }"
       :label="$t('avisos.fieldExpires')"
       :hint="$t('avisos.expiresHint')"
       :errors="fieldErrors.expiresOn"
     >
-      <input :id="id" v-model="form.expiresOn" type="date" />
+      <input :id="id" v-bind="a11y" v-model="form.expiresOn" type="date" />
     </FormField>
 
     <fieldset>
@@ -103,11 +103,17 @@ async function submit() {
         <p>
           <a :href="`${apiBase}/archivos/${image.id}`">{{ image.filename }}</a>
         </p>
-        <button type="button" @click="image = null">{{ $t("avisos.removeImage") }}</button>
+        <button type="button" data-variant="danger" @click="image = null">
+          {{ $t("avisos.removeImage") }}
+        </button>
       </template>
-      <FormField v-slot="{ id }" :label="image ? $t('avisos.replaceImage') : $t('avisos.addImage')">
+      <FormField
+        v-slot="{ id, a11y }"
+        :label="image ? $t('avisos.replaceImage') : $t('avisos.addImage')"
+      >
         <input
           :id="id"
+          v-bind="a11y"
           type="file"
           accept="image/png,image/jpeg,image/webp"
           @change="chooseImage"
@@ -120,17 +126,21 @@ async function submit() {
       <ul v-if="files.length">
         <li v-for="f in files" :key="f.id">
           <a :href="`${apiBase}/archivos/${f.id}`">{{ f.filename }}</a>
-          <button type="button" @click="files = files.filter((x) => x.id !== f.id)">
+          <button
+            type="button"
+            data-variant="danger"
+            @click="files = files.filter((x) => x.id !== f.id)"
+          >
             {{ $t("common.delete") }}
           </button>
         </li>
       </ul>
       <FormField
         v-if="files.length < MAX_AVISO_FILES"
-        v-slot="{ id }"
+        v-slot="{ id, a11y }"
         :label="$t('avisos.addFile')"
       >
-        <input :id="id" type="file" accept="application/pdf" @change="addFile" />
+        <input :id="id" v-bind="a11y" type="file" accept="application/pdf" @change="addFile" />
       </FormField>
     </fieldset>
 
@@ -138,6 +148,8 @@ async function submit() {
       <input v-model="form.notify" type="checkbox" />
       {{ $t("avisos.fieldNotify") }}
     </label>
-    <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
+    <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+      {{ $t("common.save") }}
+    </button>
   </form>
 </template>

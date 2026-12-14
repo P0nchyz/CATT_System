@@ -32,48 +32,61 @@ async function create() {
     <template v-if="isStaff">
       <h2>{{ $t("academias.create") }}</h2>
       <form @submit.prevent="create">
-        <FormField v-slot="{ id }" :label="$t('academias.nombre')" :errors="fieldErrors.nombre">
-          <input :id="id" v-model="form.nombre" required maxlength="150" />
+        <FormField
+          v-slot="{ id, a11y }"
+          :label="$t('academias.nombre')"
+          :errors="fieldErrors.nombre"
+        >
+          <input :id="id" v-bind="a11y" v-model="form.nombre" required maxlength="150" />
         </FormField>
-        <FormField v-slot="{ id }" :label="$t('academias.jefeOptional')">
-          <select :id="id" v-model="form.jefeId">
+        <FormField v-slot="{ id, a11y }" :label="$t('academias.jefeOptional')">
+          <select :id="id" v-bind="a11y" v-model="form.jefeId">
             <option value="">{{ $t("academias.noJefe") }}</option>
             <option v-for="p in availableJefes" :key="p.userId" :value="p.userId">
               {{ fullName(p) }}
             </option>
           </select>
         </FormField>
-        <button type="submit" :disabled="pending">{{ $t("academias.createSubmit") }}</button>
+        <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+          {{ $t("academias.createSubmit") }}
+        </button>
       </form>
-      <p v-if="message" role="alert">{{ message }}</p>
+      <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
     </template>
 
-    <p v-if="!data?.items.length">{{ $t("academias.empty") }}</p>
-    <table v-else>
-      <thead>
-        <tr>
-          <th>{{ $t("academias.nombre") }}</th>
-          <th>{{ $t("academias.jefe") }}</th>
-          <th>{{ $t("academias.miembros") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="a in data.items" :key="a.id">
-          <td>
-            <NuxtLink :to="`/academias/${a.id}`">{{ a.nombre }}</NuxtLink>
-          </td>
-          <td>
-            <template v-if="a.jefe">
-              <PersonLink :person="a.jefe" />
-              <strong v-if="a.jefe.status === 'disabled'">
-                ({{ $t("academias.jefeDisabledShort") }})
-              </strong>
-            </template>
-            <template v-else>{{ $t("academias.noJefe") }}</template>
-          </td>
-          <td>{{ a.miembrosCount }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <UiEmptyState v-if="!data?.items.length">{{ $t("academias.empty") }}</UiEmptyState>
+    <div v-else class="table-wrap" role="region" :aria-label="$t('table.academias')" tabindex="0">
+      <table>
+        <caption class="sr-only">
+          {{
+            $t("table.academias")
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th>{{ $t("academias.nombre") }}</th>
+            <th>{{ $t("academias.jefe") }}</th>
+            <th>{{ $t("academias.miembros") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="a in data.items" :key="a.id">
+            <td>
+              <NuxtLink :to="`/academias/${a.id}`">{{ a.nombre }}</NuxtLink>
+            </td>
+            <td>
+              <template v-if="a.jefe">
+                <PersonLink :person="a.jefe" />
+                <strong v-if="a.jefe.status === 'disabled'">
+                  ({{ $t("academias.jefeDisabledShort") }})
+                </strong>
+              </template>
+              <template v-else>{{ $t("academias.noJefe") }}</template>
+            </td>
+            <td>{{ a.miembrosCount }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </PageSection>
 </template>

@@ -14,18 +14,12 @@ is built so that they plug in later.
 
 - Every account sees and edits its own profile: name, last names, email(s), phone(s), socials, avatar.
 - Alumnos cannot change boleta, username (tied to boleta) or name. Everything else is editable.
-- Visibility to others:
-  - Profesor profiles: visible to every active alumno, and to profesores and personal.
-  - Alumno profiles: visible to personal, to the alumno's own team, and to a profesor who has a relation:
-    an inquiry on one of their proposals, director of their protocolo, sinodal or volunteer of it.
-  - Director externo profiles: visible to personal and to the members of protocolos they direct.
-- What others see: name, role and avatar always (to whoever may see the profile), plus every email, phone and
-  social link the owner marked **public**. Each of those has its own public flag, private by default. Personal
-  and the owner always see everything. An alumno's boleta is shown with the profile; the username is for the
-  owner and personal.
-- "May see the profile" is one rule: personal and the owner always; alumnos see profesores; profesores see
-  profesores; anyone else only when the target is a member or director of a protocolo the viewer can see
-  (team, directores, sinodales, volunteers, the academia's jefe). Inquiries will add their own relation.
+- Visibility to others (changed 2026-12-14, product owner): **every signed-in user may open every profile**, whatever
+  the type or relation. This also means avatars are readable by every signed-in user.
+- What others see: name, role, boleta (alumnos) and avatar always, plus every email, phone and social link that is
+  not marked private. Each of those has its own public flag, **public by default** (the migration also made the
+  existing ones public); the owner unticks "público" to hide one. Personal and the owner always see everything.
+  The username is for the owner and personal.
 - Contact data is edited as whole lists (add, change, remove). Exactly one email and one phone is primary, and
   alumnos always keep at least one of each.
 - Avatar: an image upload. Needs the image file kind (section 7).
@@ -144,3 +138,18 @@ contracts were replaced. New dependency: `ws`.
 4. Link to protocolo drafts (selection, copy, in development, closed) and the seed.
 
 Each step ends with tests, a minimal skeleton frontend and a seed update.
+
+## Update 2026-12-14: inbox as two panes, previews, photos, read receipts
+
+- `/mensajes` is the parent route: the list on the left, the child route (`/mensajes/:id`, or an "elige una
+  conversación" placeholder at `/mensajes`) on the right from 768 px; on a phone only one of them shows. Links from
+  notifications still land on `/mensajes/:id`.
+- The list carries `lastMessage` (author, the first 80 characters, deleted flag, number of files); personal's list
+  of other people's conversations has no content (`null`), as before.
+- Participants carry `avatarId`, set only when the viewer may see that person's profile (`ProfileService.canView`),
+  so the photo request never returns 404 to the browser. Events pushed to everyone (`conversation.opened`) carry none.
+- Read receipts: the conversation detail has `reads` (each _other_ participant's `lastReadAt`), empty for personal.
+  The page shows "Visto" (or "Visto por N" in a group) under my last message once someone has read up to it. Reading
+  a conversation emits `data.changed` (`conversation:<id>`) to the others so it appears live. This tells people when
+  you read their messages; decided with the product owner.
+- Deleting a message asks for confirmation (it is permanent: text and files are removed).

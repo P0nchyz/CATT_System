@@ -4,6 +4,7 @@ import type { InvitationIssued, ProfesorPage, Responsibilities } from "@CATT_Sys
 definePageMeta({ types: ["personal_catt"] });
 
 const api = useApi();
+const { ask } = useConfirm();
 const { pending, message, fieldErrors, run } = useSubmit();
 
 const { data, refresh } = await useAsyncData("profesores", () =>
@@ -45,12 +46,18 @@ async function setStatus(p: ProfesorPage["items"][number], status: "active" | "d
     if (!duties) return;
     const lines = duties.items.map(
       (d) =>
-        `· ${t(`profesores.duty.${d.kind}`)}: ${d.protocolo.title}${d.grupo ? ` (${d.grupo})` : ""}`,
+        `${t(`profesores.duty.${d.kind}`)}: ${d.protocolo.title}${d.grupo ? ` (${d.grupo})` : ""}`,
     );
-    const text = lines.length
-      ? t("profesores.confirmDisableDuties", { name: fullName(p), duties: lines.join("\n") })
-      : t("profesores.confirmDisable", { name: fullName(p) });
-    if (!confirm(text)) return;
+    const sure = await ask({
+      title: t("dialog.disable"),
+      body: lines.length
+        ? t("profesores.confirmDisableDuties", { name: fullName(p) })
+        : t("profesores.confirmDisable", { name: fullName(p) }),
+      consequences: lines,
+      confirmLabel: t("dialog.disableLabel"),
+      destructive: true,
+    });
+    if (!sure) return;
   }
   await run(() => api(`/admin/users/${p.userId}/status`, { method: "PUT", body: { status } }));
   await refresh();
@@ -65,75 +72,93 @@ async function revoke(userId: string) {
   <PageSection :title="$t('profesores.title')">
     <h2>{{ $t("profesores.create") }}</h2>
     <form @submit.prevent="create">
-      <FormField v-slot="{ id }" :label="$t('person.name')" :errors="fieldErrors.name">
-        <input :id="id" v-model="form.name" required />
-      </FormField>
-      <FormField v-slot="{ id }" :label="$t('person.lastName')" :errors="fieldErrors.lastName">
-        <input :id="id" v-model="form.lastName" required />
+      <FormField v-slot="{ id, a11y }" :label="$t('person.name')" :errors="fieldErrors.name">
+        <input :id="id" v-bind="a11y" v-model="form.name" required />
       </FormField>
       <FormField
-        v-slot="{ id }"
+        v-slot="{ id, a11y }"
+        :label="$t('person.lastName')"
+        :errors="fieldErrors.lastName"
+      >
+        <input :id="id" v-bind="a11y" v-model="form.lastName" required />
+      </FormField>
+      <FormField
+        v-slot="{ id, a11y }"
         :label="$t('person.secondLastName')"
         :errors="fieldErrors.secondLastName"
       >
-        <input :id="id" v-model="form.secondLastName" />
+        <input :id="id" v-bind="a11y" v-model="form.secondLastName" />
       </FormField>
       <!-- Academias: no listing endpoint yet. -->
-      <button type="submit" :disabled="pending">{{ $t("profesores.createSubmit") }}</button>
+      <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+        {{ $t("profesores.createSubmit") }}
+      </button>
     </form>
 
-    <p v-if="message" role="alert">{{ message }}</p>
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
     <div v-if="issued">
       <h2>{{ $t("profesores.link", { who: issued.who }) }}</h2>
       <p>{{ $t("profesores.linkWarning") }}</p>
       <input :value="issued.url" readonly @focus="($event.target as HTMLInputElement).select()" />
-      <small>{{
-        $t("profesores.expires", { date: new Date(issued.expiresAt).toLocaleString() })
-      }}</small>
+      <small>{{ $t("profesores.expires", { date: formatDateTime(issued.expiresAt) }) }}</small>
     </div>
 
     <h2>{{ $t("profesores.list") }}</h2>
-    <table>
-      <thead>
-        <tr>
-          <th>{{ $t("profesores.name") }}</th>
-          <th>{{ $t("login.username") }}</th>
-          <th>{{ $t("profesores.status") }}</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="p in data?.items" :key="p.userId">
-          <td>
-            <PersonLink :person="p" />
-          </td>
-          <td>{{ p.username ?? "—" }}</td>
-          <td>{{ $t(`profesores.statuses.${p.status}`) }}</td>
-          <td>
-            <button
-              v-if="p.status === 'invited'"
-              type="button"
-              @click="issue(p.userId, p.name, 'invitation')"
-            >
-              {{ $t("profesores.newInvite") }}
-            </button>
-            <button v-else type="button" @click="issue(p.userId, p.name, 'password-reset')">
-              {{ $t("profesores.reset") }}
-            </button>
-            <button v-if="p.status === 'active'" type="button" @click="setStatus(p, 'disabled')">
-              {{ $t("profesores.disable") }}
-            </button>
-            <button
-              v-else-if="p.status === 'disabled'"
-              type="button"
-              @click="setStatus(p, 'active')"
-            >
-              {{ $t("profesores.enable") }}
-            </button>
-            <button type="button" @click="revoke(p.userId)">{{ $t("profesores.revoke") }}</button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="table-wrap" role="region" :aria-label="$t('table.profesores')" tabindex="0">
+      <table>
+        <caption class="sr-only">
+          {{
+            $t("table.profesores")
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th>{{ $t("profesores.name") }}</th>
+            <th>{{ $t("login.username") }}</th>
+            <th>{{ $t("profesores.status") }}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="p in data?.items" :key="p.userId">
+            <td>
+              <PersonLink :person="p" />
+            </td>
+            <td>{{ p.username ?? "—" }}</td>
+            <td>{{ $t(`profesores.statuses.${p.status}`) }}</td>
+            <td>
+              <button
+                v-if="p.status === 'invited'"
+                type="button"
+                @click="issue(p.userId, p.name, 'invitation')"
+              >
+                {{ $t("profesores.newInvite") }}
+              </button>
+              <button v-else type="button" @click="issue(p.userId, p.name, 'password-reset')">
+                {{ $t("profesores.reset") }}
+              </button>
+              <button
+                v-if="p.status === 'active'"
+                type="button"
+                data-variant="danger"
+                @click="setStatus(p, 'disabled')"
+              >
+                {{ $t("profesores.disable") }}
+              </button>
+              <button
+                v-else-if="p.status === 'disabled'"
+                type="button"
+                @click="setStatus(p, 'active')"
+              >
+                {{ $t("profesores.enable") }}
+              </button>
+              <button type="button" data-variant="danger" @click="revoke(p.userId)">
+                {{ $t("profesores.revoke") }}
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </PageSection>
 </template>

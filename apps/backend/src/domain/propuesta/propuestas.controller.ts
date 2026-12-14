@@ -8,7 +8,9 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  UseInterceptors,
 } from "@nestjs/common";
+import { PersonPhotosInterceptor } from "../profile/index.js";
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
   addPropuestaFileRequestSchema,
@@ -30,6 +32,7 @@ import { PropuestaService } from "./propuesta.service.js";
 
 /** Static routes first, so `:id` does not swallow them. */
 @ApiTags("propuestas")
+@UseInterceptors(PersonPhotosInterceptor)
 @Controller()
 export class PropuestasController {
   constructor(private readonly propuestas: PropuestaService) {}

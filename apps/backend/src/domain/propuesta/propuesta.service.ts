@@ -54,6 +54,7 @@ const toConsulta = (c: ConsultaRow, conversations: Map<string, string>): Consult
     name: c.alumno.user.name,
     lastName: c.alumno.user.lastName,
     secondLastName: c.alumno.user.secondLastName,
+    avatarId: null,
   },
   message: c.message,
   state: lower(c.state),
@@ -70,6 +71,7 @@ const person = (p: {
   name: p.user.name,
   lastName: p.user.lastName,
   secondLastName: p.user.secondLastName,
+  avatarId: null, // filled in per viewer by PersonPhotosInterceptor
 });
 
 /**
@@ -94,17 +96,6 @@ export class PropuestaService {
     notifications: NotificationRegistry,
   ) {
     this.registerNotifications(notifications);
-    // A profesor may see the profile of a student who made an inquiry about their proposals.
-    profiles.registerRelation(async (viewerId, targetId) => {
-      const found = await this.prisma.consulta.findFirst({
-        where: {
-          alumnoId: targetId,
-          state: { not: "WITHDRAWN" },
-          propuesta: { profesorId: viewerId },
-        },
-      });
-      return !!found;
-    });
     archivos.registerUsage(
       async (tx, id) => (await tx.propuestaArchivo.count({ where: { archivoId: id } })) > 0,
     );

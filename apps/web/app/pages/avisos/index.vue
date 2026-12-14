@@ -16,9 +16,14 @@ useLive(["avisos"], refresh);
 
 <template>
   <PageSection :title="$t('avisos.title')">
-    <p v-if="data && data.items.length === 0">{{ $t("avisos.none") }}</p>
+    <UiEmptyState v-if="data && data.items.length === 0">{{ $t("avisos.none") }}</UiEmptyState>
     <AvisoPost v-for="a in data?.items ?? []" :key="a.id" :aviso="a" link />
-    <button v-if="data?.nextOffset !== null && data" type="button" @click="limit += PAGE">
+    <button
+      v-if="data?.nextOffset !== null && data"
+      type="button"
+      data-variant="tertiary"
+      @click="limit += PAGE"
+    >
       {{ $t("avisos.more") }}
     </button>
   </PageSection>

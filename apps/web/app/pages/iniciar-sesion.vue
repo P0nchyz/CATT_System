@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ access: "guest" });
+definePageMeta({ access: "guest", layout: "auth" });
 
 const auth = useAuth();
 const { pending, message, run } = useSubmit();
@@ -21,12 +21,17 @@ async function submit() {
 <template>
   <PageSection :title="$t('login.title')">
     <form @submit.prevent="submit">
-      <FormField v-slot="{ id }" :label="$t('login.username')" :hint="$t('login.usernameHint')">
-        <input :id="id" v-model="form.username" autocomplete="username" required />
+      <FormField
+        v-slot="{ id, a11y }"
+        :label="$t('login.username')"
+        :hint="$t('login.usernameHint')"
+      >
+        <input :id="id" v-bind="a11y" v-model="form.username" autocomplete="username" required />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('login.password')">
+      <FormField v-slot="{ id, a11y }" :label="$t('login.password')">
         <input
           :id="id"
+          v-bind="a11y"
           v-model="form.password"
           type="password"
           autocomplete="current-password"
@@ -35,7 +40,7 @@ async function submit() {
       </FormField>
       <label><input v-model="form.remember" type="checkbox" /> {{ $t("login.remember") }}</label>
       <AltchaField v-if="needsCaptcha" ref="altcha" v-model="captcha" />
-      <p v-if="message" role="alert">{{ message }}</p>
+      <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
       <button type="submit" :disabled="pending || (needsCaptcha && !captcha)">
         {{ $t("login.submit") }}
       </button>

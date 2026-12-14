@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import {
   MAX_MESSAGE_ATTACHMENTS,
+  MESSAGE_PREVIEW_MAX,
   MESSAGES_PAGE_SIZE,
   MESSAGES_PER_MINUTE,
   STAFF_ACCESS_NOTICE,
@@ -17,6 +18,7 @@ import { AuditService, type AuditEntry } from "../../shared/audit/index.js";
 import { DomainEvents } from "../../shared/events/index.js";
 import { ArchivoService } from "../archivo/index.js";
 import { NotificationRegistry, NotificationService } from "../notification/index.js";
+import { ProfileService } from "../profile/index.js";
 import { MessagingError } from "./messaging.errors.js";
 
 export interface Viewer {
@@ -32,8 +34,21 @@ const fail = (code: ConstructorParameters<typeof MessagingError>[0], message: st
   new MessagingError(code, message);
 
 const conversationInclude = {
-  participants: { include: { user: { select: personSelect } }, orderBy: { userId: "asc" } },
-  messages: { select: { createdAt: true }, orderBy: { id: "desc" }, take: 1 },
+  participants: {
+    include: { user: { select: { ...personSelect, avatarId: true } } },
+    orderBy: { userId: "asc" },
+  },
+  messages: {
+    select: {
+      createdAt: true,
+      authorId: true,
+      body: true,
+      deletedAt: true,
+      _count: { select: { attachments: true } },
+    },
+    orderBy: { id: "desc" },
+    take: 1,
+  },
 } satisfies Prisma.ConversationInclude;
 type ConversationRow = Prisma.ConversationGetPayload<{ include: typeof conversationInclude }>;
 
@@ -53,7 +68,16 @@ const toMessage = (m: MessageRow): Message => ({
   deleted: m.deletedAt !== null,
 });
 
-const toSummary = (c: ConversationRow, unreadCount = 0): ConversationSummary => ({
+/** What goes into a summary besides the conversation: who may see which photo, and the content. */
+interface SummaryContext {
+  unreadCount?: number;
+  /** Participants whose photo the viewer may see. */
+  avatars?: ReadonlySet<string>;
+  /** Include the last message (not for what personal sees of other people's conversations). */
+  content?: boolean;
+}
+
+const toSummary = (c: ConversationRow, ctx: SummaryContext = {}): ConversationSummary => ({
   id: c.id,
   kind: lower(c.kind),
   state: lower(c.state),
@@ -62,12 +86,21 @@ const toSummary = (c: ConversationRow, unreadCount = 0): ConversationSummary => 
     name: p.user.name,
     lastName: p.user.lastName,
     secondLastName: p.user.secondLastName,
+    avatarId: ctx.avatars?.has(p.userId) ? p.user.avatarId : null,
   })),
   originType: c.originType,
   originId: c.originId,
   createdAt: c.createdAt.toISOString(),
   lastMessageAt: c.messages[0]?.createdAt.toISOString() ?? null,
-  unreadCount,
+  lastMessage: ctx.content && c.messages[0] ? preview(c.messages[0]) : null,
+  unreadCount: ctx.unreadCount ?? 0,
+});
+
+const preview = (m: ConversationRow["messages"][number]) => ({
+  authorId: m.authorId,
+  preview: m.deletedAt ? "" : m.body.replace(/\s+/g, " ").trim().slice(0, MESSAGE_PREVIEW_MAX),
+  deleted: m.deletedAt !== null,
+  attachments: m._count.attachments,
 });
 
 /**
@@ -87,6 +120,7 @@ export class MessagingService {
     private readonly archivos: ArchivoService,
     private readonly events: DomainEvents,
     private readonly notifications: NotificationService,
+    private readonly profiles: ProfileService,
     registry: NotificationRegistry,
   ) {
     // One notification per conversation while unread; its count grows with each message.
@@ -227,13 +261,15 @@ export class MessagingService {
     return new Map(rows.map((r) => [r.originId, r.id]));
   }
 
-  async mine(userId: string): Promise<ConversationList> {
+  async mine(viewer: Viewer): Promise<ConversationList> {
+    const userId = viewer.userId;
     const rows = await this.prisma.conversation.findMany({
       where: { participants: { some: { userId } } },
       include: conversationInclude,
     });
     const unread = await this.unreadCounts(rows, userId);
-    return { items: this.sorted(rows, unread) };
+    const avatars = await this.visibleAvatars(rows, viewer);
+    return { items: this.sorted(rows, unread, avatars, true) };
   }
 
   /** Personal only: every conversation (no content). */
@@ -245,10 +281,20 @@ export class MessagingService {
   async get(id: string, viewer: Viewer): Promise<ConversationDetail> {
     const c = await this.visible(id, viewer);
     const unread = await this.unreadCounts([c], viewer.userId);
+    const isParticipant = c.participants.some((p) => p.userId === viewer.userId);
     return {
-      ...toSummary(c, unread.get(c.id)),
-      isParticipant: c.participants.some((p) => p.userId === viewer.userId),
+      ...toSummary(c, {
+        unreadCount: unread.get(c.id),
+        avatars: await this.visibleAvatars([c], viewer),
+        content: true,
+      }),
+      isParticipant,
       staffNotice: STAFF_ACCESS_NOTICE,
+      reads: isParticipant
+        ? c.participants
+            .filter((p) => p.userId !== viewer.userId)
+            .map((p) => ({ userId: p.userId, lastReadAt: p.lastReadAt.toISOString() }))
+        : [],
     };
   }
 
@@ -363,6 +409,16 @@ export class MessagingService {
     });
     if (count === 0) throw fail("not_found", "La conversación no existe");
     await this.notifications.markGroupRead(userId, groupKey(id));
+    // The others see "Visto" appear.
+    const others = await this.prisma.conversationParticipant.findMany({
+      where: { conversationId: id, userId: { not: userId } },
+    });
+    this.events.emit({
+      type: "data.changed",
+      recipients: others.map((o) => o.userId),
+      actorId: userId,
+      data: { topics: [`conversation:${id}`] },
+    });
   }
 
   /** Either participant may end the conversation; it stays readable. */
@@ -400,9 +456,26 @@ export class MessagingService {
     return new Map(counts);
   }
 
-  private sorted(rows: ConversationRow[], unread = new Map<string, number>()) {
+  /** The participants (of these conversations) whose photo the viewer may see. */
+  private async visibleAvatars(rows: ConversationRow[], viewer: Viewer) {
+    const withPhoto = new Map<string, true>();
+    for (const c of rows)
+      for (const p of c.participants) if (p.user.avatarId) withPhoto.set(p.userId, true);
+    const allowed = new Set<string>();
+    for (const id of withPhoto.keys()) {
+      if (await this.profiles.canView(viewer, id)) allowed.add(id);
+    }
+    return allowed;
+  }
+
+  private sorted(
+    rows: ConversationRow[],
+    unread = new Map<string, number>(),
+    avatars?: ReadonlySet<string>,
+    content = false,
+  ) {
     return rows
-      .map((c) => toSummary(c, unread.get(c.id)))
+      .map((c) => toSummary(c, { unreadCount: unread.get(c.id), avatars, content }))
       .sort((a, b) =>
         (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt),
       );

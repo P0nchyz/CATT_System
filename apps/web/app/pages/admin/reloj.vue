@@ -35,11 +35,13 @@ const reset = () => update(() => api("/admin/clock", { method: "DELETE" }));
       <p v-if="current?.current">{{ $t("calendar.current") }}: {{ current.current.label }}</p>
       <p v-else>{{ $t("calendar.noCurrent") }}</p>
       <form @submit.prevent="simulate">
-        <FormField v-slot="{ id }" :label="$t('clock.date')" :errors="fieldErrors.date">
-          <input :id="id" v-model="date" type="date" required />
+        <FormField v-slot="{ id, a11y }" :label="$t('clock.date')" :errors="fieldErrors.date">
+          <input :id="id" v-bind="a11y" v-model="date" type="date" required />
         </FormField>
-        <p v-if="message" role="alert">{{ message }}</p>
-        <button type="submit" :disabled="pending">{{ $t("clock.set") }}</button>
+        <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
+        <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+          {{ $t("clock.set") }}
+        </button>
         <button type="button" :disabled="pending || !clock.simulated" @click="reset">
           {{ $t("clock.reset") }}
         </button>
@@ -51,6 +53,7 @@ const reset = () => update(() => api("/admin/clock", { method: "DELETE" }));
           :key="p!.id"
           type="button"
           :disabled="pending"
+          :aria-busy="pending || undefined"
           @click="
             date = p!.endsOn;
             simulate();
@@ -62,6 +65,7 @@ const reset = () => update(() => api("/admin/clock", { method: "DELETE" }));
           v-if="current?.next"
           type="button"
           :disabled="pending"
+          :aria-busy="pending || undefined"
           @click="
             date = current!.next!.startsOn;
             simulate();

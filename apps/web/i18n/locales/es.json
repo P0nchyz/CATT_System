@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "CATT"
+    "name": "CATT System"
   },
   "common": {
     "save": "Guardar",
@@ -12,7 +12,26 @@
     "edit": "Editar",
     "delete": "Eliminar"
   },
+  "table": {
+    "region": "Tabla de datos (se desplaza horizontalmente)",
+    "alumnos": "Lista de alumnos",
+    "alumnoEtapas": "Etapas del alumno",
+    "avisos": "Lista de avisos",
+    "profesores": "Lista de profesores",
+    "eventos": "Eventos del periodo",
+    "periodos": "Lista de periodos",
+    "grupos": "Lista de grupos",
+    "sesiones": "Sesiones abiertas",
+    "academias": "Lista de academias",
+    "solicitudes": "Solicitudes de alumnos",
+    "resultados": "Calificaciones del grupo"
+  },
+  "toast": {
+    "region": "Avisos del sistema",
+    "close": "Cerrar aviso"
+  },
   "nav": {
+    "skip": "Saltar al contenido",
     "login": "Iniciar sesión",
     "logout": "Cerrar sesión",
     "register": "Registrarse",
@@ -52,7 +71,8 @@
       "admin": "Administración"
     },
     "avisos": "Avisos",
-    "manageAvisos": "Administrar avisos"
+    "manageAvisos": "Administrar avisos",
+    "menu": "Menú"
   },
   "home": {
     "title": "Sistema de gestión de Trabajos Terminales",
@@ -170,7 +190,7 @@
     "disable": "Deshabilitar",
     "enable": "Habilitar",
     "confirmDisable": "¿Deshabilitar la cuenta de {name}? Se cerrarán sus sesiones.",
-    "confirmDisableDuties": "{name} sigue siendo responsable de:\\n{duties}\\n\\nSus responsabilidades no cambian hasta que las reasignes. ¿Deshabilitar la cuenta de todos modos?",
+    "confirmDisableDuties": "{name} sigue siendo responsable de lo siguiente. Sus responsabilidades no cambian hasta que las reasignes. ¿Deshabilitar la cuenta de todos modos?",
     "duty": {
       "titular": "Titular del grupo",
       "seguimiento": "Profesor de seguimiento",
@@ -558,6 +578,7 @@
     "url": "Enlace",
     "primary": "principal",
     "public": "público",
+    "publicHint": "Tus correos, teléfonos y enlaces los ve cualquier persona con sesión iniciada. Desmarca «público» en los que quieras ocultar.",
     "add": "Agregar"
   },
   "propuesta": {
@@ -622,7 +643,11 @@
     "edit": "Editar",
     "attach": "Adjuntar archivo (PDF o imagen)",
     "send": "Enviar",
-    "unread": "{n} sin leer"
+    "unread": "{n} sin leer",
+    "pick": "Elige una conversación de la lista.",
+    "list": "Conversaciones",
+    "deleteTitle": "Eliminar mensaje",
+    "confirmDelete": "El mensaje y sus archivos se eliminarán para todos. Quedará la marca «Mensaje eliminado»."
   },
   "notifications": {
     "title": "Notificaciones",
@@ -764,7 +789,26 @@
     "willYes": "asistirá",
     "willNo": "no asistirá",
     "notAnswered": "sin responder",
-    "mine": "Mis canales"
+    "mine": "Mis canales",
+    "tabs": "Secciones del canal",
+    "tabStream": "Tablón",
+    "tabWork": "Trabajo de clase",
+    "tabGrades": "Calificaciones",
+    "tabPeople": "Personas",
+    "composePrompt": "Publicar algo en el canal",
+    "upcoming": "Próximo",
+    "nothingUpcoming": "Nada próximo.",
+    "due": "Entrega",
+    "workEmpty": "No hay tareas ni reuniones.",
+    "goToPost": "Ver en el tablón",
+    "handedIn": "Entregada",
+    "pendingHandIn": "Sin entregar",
+    "graded": "Calificada",
+    "commentPlaceholder": "Agregar un comentario",
+    "audience": "Quién lo ve",
+    "post": "Publicación",
+    "dates": "Del {from} al {to}",
+    "peopleEmpty": "No hay personas en este canal."
   },
   "agenda": {
     "title": "Mi agenda",
@@ -869,5 +913,102 @@
     "published": "Publicado",
     "deleteTitle": "Eliminar aviso",
     "confirmDelete": "¿Eliminar el aviso \"{title}\" y sus archivos? No se puede deshacer."
+  },
+  "calendarUi": {
+    "prev": "Mes anterior",
+    "next": "Mes siguiente",
+    "today": "Hoy",
+    "legend": "Leyenda",
+    "none": "Sin actividades este día.",
+    "count": "sin actividades | 1 actividad | {n} actividades",
+    "kinds": {
+      "period": "Periodo",
+      "registration": "Registro",
+      "holiday": "Día inhábil",
+      "informational": "Informativo",
+      "meeting": "Reunión"
+    },
+    "end": "Fin",
+    "starts": "Inicia {title}",
+    "ends": "Termina {title}"
+  },
+  "dialog": {
+    "canalDelete": "Eliminar publicación",
+    "academiaDelete": "Eliminar academia",
+    "protocoloLeave": "Salir y eliminar el protocolo",
+    "protocoloLeaveLabel": "Salir y eliminar",
+    "disable": "Deshabilitar cuenta",
+    "disableLabel": "Deshabilitar",
+    "finalize": "Finalizar calificaciones",
+    "finalizeLabel": "Finalizar",
+    "grupoDelete": "Eliminar grupo",
+    "periodoDelete": "Eliminar periodo"
+  },
+  "auth": {
+    "tagline": "Seguimiento de Trabajos Terminales"
+  },
+  "chat": {
+    "log": "Mensajes de la conversación",
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "back": "Volver a mensajes",
+    "removeFile": "Quitar archivo",
+    "hint": "Enter envía; Mayús + Enter agrega una línea.",
+    "closed": "Esta conversación está cerrada: ya no se pueden enviar mensajes.",
+    "readOnly": "Solo lectura: no participas en esta conversación.",
+    "you": "Tú: {text}",
+    "withPeople": "Conversación con {names}",
+    "messageActions": "Acciones del mensaje",
+    "lastMessage": "Último mensaje",
+    "attachment": "Archivo adjunto",
+    "seen": "Visto",
+    "seenBy": "Visto por {n}"
+  },
+  "stepper": {
+    "done": "completado",
+    "current": "paso actual",
+    "todo": "pendiente",
+    "step": "Paso {n} de {total}: {label}",
+    "canceled": "Protocolo cancelado"
+  },
+  "protocoloUi": {
+    "path": "Avance del protocolo",
+    "tabs": "Secciones del protocolo",
+    "tabSummary": "Resumen",
+    "tabTeam": "Equipo",
+    "tabEvaluation": "Evaluación",
+    "tabHistory": "Historial",
+    "tabActions": "Acciones",
+    "tabEdit": "Edición",
+    "phases": {
+      "draft": "Borrador",
+      "format": "Formato",
+      "sinodales": "Sinodales",
+      "evaluation": "Evaluación",
+      "start": "Inicio",
+      "execution": "Ejecución",
+      "closed": "Concluido"
+    },
+    "noEvaluation": "Todavía no hay evaluaciones ni dictámenes.",
+    "noHistory": "Sin movimientos todavía.",
+    "externo": "Externo",
+    "extraData": "Datos del director externo",
+    "slotEmpty": "Sin asignar",
+    "nextTitle": "Qué sigue",
+    "noActions": "No hay acciones disponibles para ti ahora.",
+    "filter": "Filtrar por estado",
+    "all": "Todos",
+    "searchTitle": "Buscar por título o clave",
+    "boleta": "Boleta",
+    "noDescription": "Sin descripción todavía."
+  },
+  "propuestaUi": {
+    "tabs": "Secciones de la propuesta",
+    "tabSummary": "Resumen",
+    "tabConsultas": "Consultas",
+    "tabFiles": "Archivos",
+    "noFiles": "No hay archivos.",
+    "by": "Propuesta de",
+    "yourConsulta": "Tu consulta"
   }
 }

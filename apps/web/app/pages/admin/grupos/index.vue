@@ -52,69 +52,82 @@ useLive(["grupos"], refresh);
   <PageSection :title="$t('grupos.title')">
     <h2>{{ $t("grupos.create") }}</h2>
     <form @submit.prevent="create">
-      <FormField v-slot="{ id }" :label="$t('grupos.code')" :errors="fieldErrors.code">
-        <input :id="id" v-model="form.code" required maxlength="20" />
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.code')" :errors="fieldErrors.code">
+        <input :id="id" v-bind="a11y" v-model="form.code" required maxlength="20" />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('grupos.stage')">
-        <select :id="id" v-model="form.stage">
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.stage')">
+        <select :id="id" v-bind="a11y" v-model="form.stage">
           <option v-for="s in TT_STAGES" :key="s" :value="s">{{ $t(`grupos.stages.${s}`) }}</option>
         </select>
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('grupos.periodo')">
-        <select :id="id" v-model="form.periodoId" required>
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.periodo')">
+        <select :id="id" v-bind="a11y" v-model="form.periodoId" required>
           <option value="" disabled>—</option>
           <option v-for="p in periodos?.items" :key="p.id" :value="p.id">{{ p.label }}</option>
         </select>
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('grupos.startsOn')" :errors="fieldErrors.startsOn">
-        <input :id="id" v-model="form.startsOn" type="date" required />
+      <FormField
+        v-slot="{ id, a11y }"
+        :label="$t('grupos.startsOn')"
+        :errors="fieldErrors.startsOn"
+      >
+        <input :id="id" v-bind="a11y" v-model="form.startsOn" type="date" required />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('grupos.endsOn')" :errors="fieldErrors.endsOn">
-        <input :id="id" v-model="form.endsOn" type="date" required />
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.endsOn')" :errors="fieldErrors.endsOn">
+        <input :id="id" v-bind="a11y" v-model="form.endsOn" type="date" required />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('grupos.titular')">
-        <select :id="id" v-model="form.titularId" required>
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.titular')">
+        <select :id="id" v-bind="a11y" v-model="form.titularId" required>
           <option value="" disabled>—</option>
           <option v-for="p in profesores?.items" :key="p.userId" :value="p.userId">
             {{ fullName(p) }}
           </option>
         </select>
       </FormField>
-      <button type="submit" :disabled="pending">{{ $t("grupos.createSubmit") }}</button>
+      <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+        {{ $t("grupos.createSubmit") }}
+      </button>
     </form>
-    <p v-if="message" role="alert">{{ message }}</p>
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
 
     <h2>{{ $t("grupos.list") }}</h2>
-    <FormField v-slot="{ id }" :label="$t('grupos.periodo')">
-      <select :id="id" v-model="periodoId" @change="refresh()">
+    <FormField v-slot="{ id, a11y }" :label="$t('grupos.periodo')">
+      <select :id="id" v-bind="a11y" v-model="periodoId" @change="refresh()">
         <option value="">—</option>
         <option v-for="p in periodos?.items" :key="p.id" :value="p.id">{{ p.label }}</option>
       </select>
     </FormField>
-    <p v-if="!data?.items.length">{{ $t("grupos.empty") }}</p>
-    <table v-else>
-      <thead>
-        <tr>
-          <th>{{ $t("grupos.code") }}</th>
-          <th>{{ $t("grupos.stage") }}</th>
-          <th>{{ $t("grupos.periodo") }}</th>
-          <th>{{ $t("grupos.titular") }}</th>
-          <th>{{ $t("grupos.state") }}</th>
-          <th>{{ $t("grupos.protocolos") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="g in data.items" :key="g.id">
-          <td>
-            <NuxtLink :to="`/admin/grupos/${g.id}`">{{ g.code }}</NuxtLink>
-          </td>
-          <td>{{ $t(`grupos.stages.${g.stage}`) }}</td>
-          <td>{{ g.periodo.label }}</td>
-          <td><PersonLink :person="g.titular" /></td>
-          <td>{{ $t(`grupos.states.${g.state}`) }}</td>
-          <td>{{ g.protocolos }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <UiEmptyState v-if="!data?.items.length">{{ $t("grupos.empty") }}</UiEmptyState>
+    <div v-else class="table-wrap" role="region" :aria-label="$t('table.grupos')" tabindex="0">
+      <table>
+        <caption class="sr-only">
+          {{
+            $t("table.grupos")
+          }}
+        </caption>
+        <thead>
+          <tr>
+            <th>{{ $t("grupos.code") }}</th>
+            <th>{{ $t("grupos.stage") }}</th>
+            <th>{{ $t("grupos.periodo") }}</th>
+            <th>{{ $t("grupos.titular") }}</th>
+            <th>{{ $t("grupos.state") }}</th>
+            <th>{{ $t("grupos.protocolos") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="g in data.items" :key="g.id">
+            <td>
+              <NuxtLink :to="`/admin/grupos/${g.id}`">{{ g.code }}</NuxtLink>
+            </td>
+            <td>{{ $t(`grupos.stages.${g.stage}`) }}</td>
+            <td>{{ g.periodo.label }}</td>
+            <td><PersonLink :person="g.titular" /></td>
+            <td><StateBadge vocab="grupo" :state="g.state" /></td>
+            <td>{{ g.protocolos }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </PageSection>
 </template>

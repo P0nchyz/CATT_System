@@ -37,7 +37,7 @@ export class MessagingController {
   @ApiOkResponse({ schema: zodSchema(conversationListSchema) })
   @Get("conversations")
   mine(@CurrentUser() me: AuthContext): Promise<ConversationList> {
-    return this.messaging.mine(me.userId);
+    return this.messaging.mine(me);
   }
 
   @ApiOperation({ summary: "Every conversation, without content (personal)" })

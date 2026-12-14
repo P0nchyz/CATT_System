@@ -10,6 +10,8 @@ declare module "#app" {
     access?: "public" | "guest" | "user" | "restricted";
     /** With `user`: allowed account types (lowercase, as in contracts). */
     types?: AuthUser["type"][];
+    /** `layouts/auth.vue`: a wider card for longer forms. */
+    authWide?: boolean;
   }
 }
 

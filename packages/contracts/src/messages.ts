@@ -6,6 +6,8 @@ export const MAX_MESSAGE_ATTACHMENTS = 5;
 /** Messages one person may send in a minute. */
 export const MESSAGES_PER_MINUTE = 20;
 export const MESSAGES_PAGE_SIZE = 50;
+/** Characters of the last message shown in the conversation list. */
+export const MESSAGE_PREVIEW_MAX = 80;
 
 /** Shown to everyone in a conversation: CATT personal may read any conversation. */
 export const STAFF_ACCESS_NOTICE =
@@ -30,11 +32,13 @@ export const listMessagesQuerySchema = z.object({
   before: z.uuid().optional(),
 });
 
-const personSchema = z.object({
+const participantSchema = z.object({
   userId: z.string(),
   name: z.string(),
   lastName: z.string(),
   secondLastName: z.string().nullable(),
+  /** The photo (`/archivos/:id`), only when the viewer may see this person's profile. */
+  avatarId: z.string().nullable(),
 });
 
 export const messageSchema = z.object({
@@ -54,11 +58,24 @@ export const conversationSummarySchema = z.object({
   id: z.string(),
   kind: z.enum(CONVERSATION_KINDS),
   state: z.enum(CONVERSATION_STATES),
-  participants: z.array(personSchema),
+  participants: z.array(participantSchema),
   originType: z.string(),
   originId: z.string(),
   createdAt: z.string(),
   lastMessageAt: z.string().nullable(),
+  /**
+   * The latest message, for the list. Null when there is none, and in what personal sees of other
+   * people's conversations (no content).
+   */
+  lastMessage: z
+    .object({
+      authorId: z.string(),
+      /** The first characters of the text; empty when deleted or only files. */
+      preview: z.string(),
+      deleted: z.boolean(),
+      attachments: z.number().int(),
+    })
+    .nullable(),
   /** Messages from others after the viewer last read the conversation (0 for non participants). */
   unreadCount: z.number().int(),
 });
@@ -70,6 +87,11 @@ export const conversationDetailSchema = conversationSummarySchema.extend({
   /** The viewer takes part (personal reads without taking part and cannot write). */
   isParticipant: z.boolean(),
   staffNotice: z.string(),
+  /**
+   * Until when each of the other participants has read the conversation (for "Visto"). Empty for
+   * someone who does not take part.
+   */
+  reads: z.array(z.object({ userId: z.string(), lastReadAt: z.string() })),
 });
 export type ConversationDetail = z.infer<typeof conversationDetailSchema>;
 

@@ -11,9 +11,6 @@ const IMAGE_PREFIX = "image/";
 const fail = (code: ConstructorParameters<typeof ProfileError>[0], message: string) =>
   new ProfileError(code, message);
 
-/** Extra reason (besides the type rules) for a viewer to see a profile; domains register theirs. */
-export type ProfileRelation = (viewerId: string, targetId: string) => Promise<boolean>;
-
 export interface ProfileViewer {
   userId: string;
   type: UserType;
@@ -26,13 +23,11 @@ const lower = <T extends string>(s: T) => s.toLowerCase() as Lowercase<T>;
  *  - alumnos cannot change their name (it is tied to their boleta);
  *  - contact lists are replaced as a whole: exactly one primary email and phone, and alumnos
  *    keep at least one of each;
- *  - who may see a profile: the owner and personal always, alumnos see profesores, profesores see
- *    profesores; any other pair needs a relation registered by a domain (e.g. a shared protocolo).
+ *  - who may see a profile: any signed-in user; contact details are public unless the owner marks
+ *    them private (the checkbox), and the owner and personal see all of them.
  */
 @Injectable()
 export class ProfileService {
-  private readonly relations: ProfileRelation[] = [];
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -48,25 +43,27 @@ export class ProfileService {
     });
   }
 
-  registerRelation(relation: ProfileRelation) {
-    this.relations.push(relation);
-  }
-
   private async typeOf(userId: string): Promise<UserType> {
     return (await this.prisma.user.findUniqueOrThrow({ where: { id: userId } })).type;
   }
 
+  /** Every signed-in user may open any profile that exists; the owner decides which contacts show. */
   async canView(viewer: ProfileViewer, targetId: string): Promise<boolean> {
-    if (viewer.userId === targetId || viewer.type === "PERSONAL_CATT") return true;
-    const target = await this.prisma.user.findFirst({ where: { id: targetId, deletedAt: null } });
-    if (!target) return false;
-    if (target.type === "PROFESOR" && (viewer.type === "ALUMNO" || viewer.type === "PROFESOR")) {
-      return true;
+    if (viewer.userId === targetId) return true;
+    return (await this.prisma.user.count({ where: { id: targetId, deletedAt: null } })) > 0;
+  }
+
+  /** The photos (file ids) of those among `ids` whom the viewer may see; one query plus a check per photo. */
+  async avatarsFor(viewer: ProfileViewer, ids: string[]): Promise<Map<string, string>> {
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: ids }, avatarId: { not: null } },
+      select: { id: true, avatarId: true },
+    });
+    const visible = new Map<string, string>();
+    for (const u of users) {
+      if (await this.canView(viewer, u.id)) visible.set(u.id, u.avatarId!);
     }
-    for (const relation of this.relations) {
-      if (await relation(viewer.userId, targetId)) return true;
-    }
-    return false;
+    return visible;
   }
 
   async get(viewer: ProfileViewer, targetId: string): Promise<Profile> {

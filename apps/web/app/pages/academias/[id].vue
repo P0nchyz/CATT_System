@@ -2,6 +2,7 @@
 import type { AcademiaDetail, ProfesorDirectory } from "@CATT_System/contracts";
 
 const api = useApi();
+const { ask } = useConfirm();
 const { t } = useI18n();
 const { user } = useAuth();
 const id = useRoute().params.id as string;
@@ -71,7 +72,13 @@ const removeMember = (profesorId: string) =>
 
 async function remove() {
   const count = academia.value?.miembrosCount ?? 0;
-  if (!confirm(t("academias.confirmDelete", { nombre: academia.value?.nombre, count }))) return;
+  const sure = await ask({
+    title: t("dialog.academiaDelete"),
+    body: t("academias.confirmDelete", { nombre: academia.value?.nombre, count }),
+    confirmLabel: t("common.delete"),
+    destructive: true,
+  });
+  if (!sure) return;
   const ok = await run(async () => {
     await api(`/admin/academias/${id}`, { method: "DELETE" });
     return true;
@@ -85,7 +92,7 @@ async function remove() {
     <p>
       <NuxtLink to="/academias">{{ $t("academias.back") }}</NuxtLink>
     </p>
-    <p v-if="message" role="alert">{{ message }}</p>
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
 
     <h2>{{ $t("academias.jefe") }}</h2>
     <p v-if="academia.jefe">
@@ -112,7 +119,14 @@ async function remove() {
         <button type="submit" :disabled="pending || !newJefeId">
           {{ $t("academias.assign") }}
         </button>
-        <button v-if="academia.jefe" type="button" :disabled="pending" @click="clearJefe">
+        <button
+          v-if="academia.jefe"
+          type="button"
+          :disabled="pending"
+          data-variant="danger"
+          :aria-busy="pending || undefined"
+          @click="clearJefe"
+        >
           {{ $t("academias.clearJefe") }}
         </button>
       </form>
@@ -126,8 +140,16 @@ async function remove() {
         >
           <input :id="fieldId" v-model="nombre" required maxlength="150" />
         </FormField>
-        <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
-        <button type="button" :disabled="pending" @click="remove">
+        <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+          {{ $t("common.save") }}
+        </button>
+        <button
+          type="button"
+          :disabled="pending"
+          data-variant="danger"
+          :aria-busy="pending || undefined"
+          @click="remove"
+        >
           {{ $t("academias.delete") }}
         </button>
       </form>
@@ -154,6 +176,8 @@ async function remove() {
           v-if="academia.canManageMembers && m.userId !== academia.jefe?.userId"
           type="button"
           :disabled="pending"
+          data-variant="danger"
+          :aria-busy="pending || undefined"
           @click="removeMember(m.userId)"
         >
           {{ $t("academias.remove") }}

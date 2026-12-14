@@ -57,7 +57,7 @@ async function markAll() {
   await refreshCount();
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString("es-MX");
+const when = (iso: string) => formatDateTime(iso);
 </script>
 
 <template>
@@ -66,13 +66,13 @@ const when = (iso: string) => new Date(iso).toLocaleString("es-MX");
       <input v-model="onlyUnread" type="checkbox" />
       <span>{{ $t("notifications.onlyUnread") }}</span>
     </label>
-    <button type="button" :disabled="pending" @click="markAll">
+    <button type="button" :disabled="pending" :aria-busy="pending || undefined" @click="markAll">
       {{ $t("notifications.markAll") }}
     </button>
-    <p v-if="!items.length">{{ $t("notifications.none") }}</p>
-    <ul v-else>
-      <li v-for="n in items" :key="n.id">
-        <button type="button" @click="open(n)">
+    <UiEmptyState v-if="!items.length">{{ $t("notifications.none") }}</UiEmptyState>
+    <ul v-else class="notif-list">
+      <li v-for="n in items" :key="n.id" :data-unread="n.read ? undefined : ''">
+        <button type="button" class="notif-open" @click="open(n)">
           <strong v-if="!n.read">{{ $t("notifications.unread") }}: </strong>
           <span>{{ n.title }}</span>
           <span v-if="n.count > 1"> ({{ $t("notifications.count", { n: n.count }) }})</span>
@@ -81,7 +81,14 @@ const when = (iso: string) => new Date(iso).toLocaleString("es-MX");
         <small>{{ when(n.createdAt) }}</small>
       </li>
     </ul>
-    <button v-if="hasMore" type="button" :disabled="pending" @click="more">
+    <button
+      v-if="hasMore"
+      type="button"
+      :disabled="pending"
+      data-variant="tertiary"
+      :aria-busy="pending || undefined"
+      @click="more"
+    >
       {{ $t("notifications.more") }}
     </button>
     <PushToggle />

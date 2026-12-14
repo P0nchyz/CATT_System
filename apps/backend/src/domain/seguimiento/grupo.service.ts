@@ -121,6 +121,7 @@ export class GrupoService {
             name: m.alumno.user.name,
             lastName: m.alumno.user.lastName,
             secondLastName: m.alumno.user.secondLastName,
+            avatarId: null,
           })),
         },
       })),

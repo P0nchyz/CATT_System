@@ -9,6 +9,7 @@ import type { Resultados } from "@CATT_System/contracts";
 const props = defineProps<{ ejecucionId: string }>();
 
 const api = useApi();
+const { ask } = useConfirm();
 const { t } = useI18n();
 const { pending, message, run } = useSubmit();
 const base = computed(() => `/ejecuciones/${props.ejecucionId}`);
@@ -47,7 +48,12 @@ async function save() {
   }
 }
 async function finalize() {
-  if (!confirm(t("resultados.confirmFinalize"))) return;
+  const sure = await ask({
+    title: t("dialog.finalize"),
+    body: t("resultados.confirmFinalize"),
+    confirmLabel: t("dialog.finalizeLabel"),
+  });
+  if (!sure) return;
   if (await run(() => api(`${base.value}/finalize`, { method: "POST" }))) {
     await refresh();
     await refreshNuxtData();
@@ -57,59 +63,67 @@ useLive([`canal:${props.ejecucionId}`], refresh);
 </script>
 
 <template>
-  <section v-if="data && (data.lines.length || data.isTitular)">
+  <section v-if="data && (data.lines.length || data.isTitular)" class="panel">
     <h2>{{ $t("resultados.title") }}</h2>
     <p>{{ $t("resultados.formula", { pass: PASSING_GRADE }) }}</p>
-    <p v-if="message" role="alert">{{ message }}</p>
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
     <form @submit.prevent="save">
-      <table>
-        <thead>
-          <tr>
-            <th>{{ $t("resultados.alumno") }}</th>
-            <th>{{ $t("resultados.seguimiento") }} (0–{{ SEGUIMIENTO_GRADE_MAX }})</th>
-            <th>{{ $t("resultados.presentation") }} (0–{{ PRESENTATION_GRADE_MAX }})</th>
-            <th>{{ $t("resultados.final") }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(l, n) in data.lines" :key="l.alumno.userId">
-            <td><PersonLink :person="l.alumno" /></td>
-            <td>
-              <input
-                v-if="data.canGradeSeguimiento"
-                v-model.number="rows[n]!.seguimiento"
-                type="number"
-                min="0"
-                :max="SEGUIMIENTO_GRADE_MAX"
-                step="1"
-              />
-              <template v-else>{{ l.seguimiento ?? "—" }}</template>
-            </td>
-            <td>
-              <input
-                v-if="data.canGradePresentation"
-                v-model.number="rows[n]!.presentation"
-                type="number"
-                min="0"
-                :max="PRESENTATION_GRADE_MAX"
-                step="1"
-              />
-              <template v-else>{{ l.presentation ?? "—" }}</template>
-            </td>
-            <td>
-              <template v-if="l.finalGrade !== null">
-                {{ l.finalGrade }} ·
-                {{ l.passed ? $t("resultados.passed") : $t("resultados.failed") }}
-              </template>
-              <template v-else>—</template>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-wrap" role="region" :aria-label="$t('table.resultados')" tabindex="0">
+        <table>
+          <caption class="sr-only">
+            {{
+              $t("table.resultados")
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th>{{ $t("resultados.alumno") }}</th>
+              <th>{{ $t("resultados.seguimiento") }} (0–{{ SEGUIMIENTO_GRADE_MAX }})</th>
+              <th>{{ $t("resultados.presentation") }} (0–{{ PRESENTATION_GRADE_MAX }})</th>
+              <th>{{ $t("resultados.final") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(l, n) in data.lines" :key="l.alumno.userId">
+              <td><PersonLink :person="l.alumno" /></td>
+              <td>
+                <input
+                  v-if="data.canGradeSeguimiento"
+                  v-model.number="rows[n]!.seguimiento"
+                  type="number"
+                  min="0"
+                  :max="SEGUIMIENTO_GRADE_MAX"
+                  step="1"
+                />
+                <template v-else>{{ l.seguimiento ?? "—" }}</template>
+              </td>
+              <td>
+                <input
+                  v-if="data.canGradePresentation"
+                  v-model.number="rows[n]!.presentation"
+                  type="number"
+                  min="0"
+                  :max="PRESENTATION_GRADE_MAX"
+                  step="1"
+                />
+                <template v-else>{{ l.presentation ?? "—" }}</template>
+              </td>
+              <td>
+                <template v-if="l.finalGrade !== null">
+                  {{ l.finalGrade }} ·
+                  {{ l.passed ? $t("resultados.passed") : $t("resultados.failed") }}
+                </template>
+                <template v-else>—</template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <button
         v-if="data.canGradeSeguimiento || data.canGradePresentation"
         type="submit"
         :disabled="pending"
+        :aria-busy="pending || undefined"
       >
         {{ $t("common.save") }}
       </button>

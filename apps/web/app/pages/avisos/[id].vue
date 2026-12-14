@@ -14,7 +14,7 @@ useLive(["avisos"], refresh);
 
 <template>
   <PageSection :title="$t('avisos.post')">
-    <p v-if="error" role="alert">{{ $t("avisos.notFound") }}</p>
+    <UiAlert v-if="error" tone="danger">{{ $t("avisos.notFound") }}</UiAlert>
     <template v-else-if="data">
       <AvisoPost :aviso="data" :staff="user?.type === 'personal_catt'" />
       <p v-if="user?.type === 'personal_catt'">

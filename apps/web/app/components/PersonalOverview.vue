@@ -54,7 +54,7 @@ const nothing = computed(
 <template>
   <section aria-labelledby="home-pending">
     <h2 id="home-pending">{{ $t("home.pending.title") }}</h2>
-    <p v-if="nothing">{{ $t("home.pending.none") }}</p>
+    <UiEmptyState v-if="nothing">{{ $t("home.pending.none") }}</UiEmptyState>
     <ul v-else-if="data">
       <li v-if="data.applications > 0">
         <NuxtLink to="/admin/solicitudes">
@@ -74,7 +74,7 @@ const nothing = computed(
       </template>
       <li v-for="g in data.overdue" :key="g.id">
         <NuxtLink :to="`/admin/grupos/${g.id}`">
-          {{ $t("home.pending.overdue", { code: g.code, date: g.endsOn, n: g.open }) }}
+          {{ $t("home.pending.overdue", { code: g.code, date: formatDate(g.endsOn), n: g.open }) }}
         </NuxtLink>
       </li>
     </ul>

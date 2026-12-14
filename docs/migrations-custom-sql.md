@@ -50,6 +50,7 @@ table of connect-pg-simple.
 
 - `20261212000400_externo_requests`: a `DO` block that refuses to run if `directores_externos` has rows.
 - `20261212001700_reunion_invitados`: `UPDATE canal_reuniones SET invited_roles = '{}'` before the column becomes NOT NULL.
+- `20261214010000_contacts_public_by_default`: `UPDATE` of `user_emails`, `user_phones`, `user_socials` setting `is_public = true` (contacts became public by default). Droppable in a squash from an empty database; the new column default (`true`) is in `schema.prisma`.
 
 ## Squashing checklist
 

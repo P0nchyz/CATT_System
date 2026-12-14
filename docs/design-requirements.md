@@ -289,9 +289,9 @@ Two agents work in the same repository.
 **Shared files and conflicts**
 
 - `assets/css/main.css`: owned by the design agent. The structure agent asks before adding any rule.
-- `layouts/default.vue` and the components in `components/`: markup and logic belong to the
-  structure agent; the design agent edits classes only, in small commits, and announces it in the
-  changelog.
+- `layouts/*.vue`, `components/` and pages: the design agent may edit **template markup and classes**
+  (never `<script>`, props, bindings or i18n keys), in small commits announced in the changelog, and the
+  structure agent reviews each pass. Anything needing script changes is a request to the structure agent.
 - If an agent needs a change in the other's area, it writes a request in the changelog under
   "Requests" and does not edit. If both touched a file, the later one rebases and the change is
   re-checked against `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm format:check`.

@@ -246,3 +246,12 @@ No migration in this round.
 - **Grades and the dates:** grading an assignment (the form and `PUT …/grades`) works only while the channel is open: the stage runs and today is inside the group's dates (`channel_closed` otherwise). The final grades (seguimiento, presentation) and the finalization are not tied to the dates: they stay open until the titular finalizes, so a stage can still be closed after its end date.
 - **Group codes:** unique within a period (ignoring case), not across the system; migration `20261213000000_grupo_code_per_periodo`. Notifications and some lists show only the code, so the same code in two periods reads the same there.
 - **Custom SQL** is documented in the migrations and cataloged in `docs/migrations-custom-sql.md` (with the squash checklist).
+
+## Update 2026-12-14: people and photos in the channel
+
+- `GET /canal/:id` also returns `participants`: everyone in the channel, one entry per role (a person with two roles
+  appears twice), ordered by role then name. Every participant and personal receive the same list, sinodales included
+  (decided with the product owner; people of one stage can already open each other's profile).
+- `avatarId` (a file id) is set on participants and on the authors of publications and comments only when the viewer
+  may see that person's profile (`ProfileService.canView`), so the photo never 404s in the browser. Someone who left
+  the channel keeps no photo (initials).

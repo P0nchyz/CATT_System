@@ -56,8 +56,7 @@ domain write ──commit──▶ DomainEvents.emit(event)            (ids only
   would appear if notifications had to ask the messaging module whether a user is connected.
 - `domain/notification` (new): the core. Imports no other domain. Exports `NotificationService` and
   `NotificationRegistry`.
-- Each domain registers its rules in its own constructor, the same pattern as `ArchivoService.registerReader`
-  and `ProfileService.registerRelation`:
+- Each domain registers its rules in its own constructor, the same pattern as `ArchivoService.registerReader`:
 
 ```ts
 notifications.register({

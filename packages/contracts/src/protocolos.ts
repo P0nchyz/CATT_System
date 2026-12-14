@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { archivoSchema } from "./archivos.js";
 import { boletaSchema, phoneSchema } from "./identity.js";
-import { ejecucionRefSchema, personRefSchema, trackSchema } from "./tt.js";
+import { ejecucionRefSchema, personPhotoSchema, trackSchema } from "./tt.js";
 
 export const PROTOCOLO_TITLE_MAX = 200;
 export const PROTOCOLO_DESCRIPTION_MAX = 4000;
@@ -24,6 +24,24 @@ export const PROTOCOLO_STATES = [
   "canceled",
 ] as const;
 export type ProtocoloState = (typeof PROTOCOLO_STATES)[number];
+
+/**
+ * The normal path of a protocolo as ordered phases; several states share one. `canceled` is
+ * outside the path. Every other state belongs to exactly one phase.
+ */
+export const PROTOCOLO_PHASES = [
+  { id: "draft", states: ["draft"] },
+  { id: "format", states: ["format_check"] },
+  { id: "sinodales", states: ["academy_approved", "sinodal_selection"] },
+  { id: "evaluation", states: ["in_evaluation", "awaiting_dictamen", "restructuring"] },
+  { id: "start", states: ["awaiting_start", "group_assigned"] },
+  { id: "execution", states: ["tt_i", "tt_ii", "tt_r"] },
+  { id: "closed", states: ["closed"] },
+] as const satisfies readonly { id: string; states: readonly ProtocoloState[] }[];
+
+/** Index of the phase a state belongs to; -1 for a canceled protocolo. */
+export const protocoloPhaseIndex = (state: ProtocoloState) =>
+  PROTOCOLO_PHASES.findIndex((p) => (p.states as readonly string[]).includes(state));
 
 const title = z.string().trim().min(1).max(PROTOCOLO_TITLE_MAX);
 const description = z.string().trim().max(PROTOCOLO_DESCRIPTION_MAX);
@@ -100,7 +118,11 @@ const personFields = {
   secondLastName: z.string().nullable(),
 };
 
-export const alumnoRefSchema = z.object({ ...personFields, numeroBoleta: boletaSchema });
+export const alumnoRefSchema = z.object({
+  ...personFields,
+  numeroBoleta: boletaSchema,
+  avatarId: z.string().nullable(),
+});
 export type AlumnoRef = z.infer<typeof alumnoRefSchema>;
 
 export const directorSchema = z.object({
@@ -111,6 +133,8 @@ export const directorSchema = z.object({
   name: z.string(),
   lastName: z.string(),
   secondLastName: z.string().nullable(),
+  /** Null for a request and where the viewer may not see the profile. */
+  avatarId: z.string().nullable(),
   /** Only for a request. */
   solicitud: z
     .object({
@@ -140,9 +164,9 @@ export const sinodalSlotSchema = z.object({
   slot: z.number().int(),
   academia: z.object({ id: z.string(), nombre: z.string() }).nullable(),
   published: z.boolean(),
-  sinodal: personRefSchema.nullable(),
+  sinodal: personPhotoSchema.nullable(),
   /** Only for personal and the academia's jefe. */
-  volunteers: z.array(personRefSchema),
+  volunteers: z.array(personPhotoSchema),
   /** Last working day to evaluate (`YYYY-MM-DD`); null before the clock starts. */
   dueDate: z.string().nullable(),
   /** The due date has passed and this round's evaluation is not in. Flagged to the academia. */
@@ -157,7 +181,7 @@ export const evaluacionSchema = z.object({
   slot: z.number().int(),
   round: z.number().int(),
   verdict: z.enum(EVALUATION_VERDICTS),
-  sinodal: personRefSchema,
+  sinodal: personPhotoSchema,
   archivo: archivoSchema,
 });
 export type Evaluacion = z.infer<typeof evaluacionSchema>;
@@ -283,8 +307,8 @@ export const sinodalQueueItemSchema = z.object({
   slot: z.number().int(),
   academia: z.object({ id: z.string(), nombre: z.string() }),
   published: z.boolean(),
-  sinodal: personRefSchema.nullable(),
-  volunteers: z.array(personRefSchema),
+  sinodal: personPhotoSchema.nullable(),
+  volunteers: z.array(personPhotoSchema),
   /** The viewer heads this slot's academia. */
   isJefe: z.boolean(),
   /** The viewer is this slot's sinodal. */

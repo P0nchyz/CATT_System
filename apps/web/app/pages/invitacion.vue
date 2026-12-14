@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { InvitationInfo } from "@CATT_System/contracts";
 
-definePageMeta({ access: "public" });
+definePageMeta({ access: "public", layout: "auth" });
 
 const api = useApi();
 const { pending, message, fieldErrors, run } = useSubmit();
@@ -61,30 +61,33 @@ async function submit() {
       </p>
       <FormField
         v-if="info.purpose === 'invite'"
-        v-slot="{ id }"
+        v-slot="{ id, a11y }"
         :label="$t('invitation.username')"
         :hint="$t('invitation.usernameHint')"
         :errors="fieldErrors.username"
       >
-        <input :id="id" v-model="form.username" autocomplete="username" required />
+        <input :id="id" v-bind="a11y" v-model="form.username" autocomplete="username" required />
       </FormField>
       <p v-else>{{ $t("invitation.resetFor", { username: info.username }) }}</p>
       <FormField
-        v-slot="{ id }"
+        v-slot="{ id, a11y }"
         :label="$t('invitation.password')"
         :hint="$t('password.hint')"
         :errors="fieldErrors.password"
       >
         <input
           :id="id"
+          v-bind="a11y"
           v-model="form.password"
           type="password"
           autocomplete="new-password"
           required
         />
       </FormField>
-      <p v-if="message" role="alert">{{ message }}</p>
-      <button type="submit" :disabled="pending">{{ $t("invitation.submit") }}</button>
+      <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
+      <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+        {{ $t("invitation.submit") }}
+      </button>
     </form>
   </PageSection>
 </template>

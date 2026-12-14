@@ -14,8 +14,9 @@ useLive(["grupos"], () => refreshNuxtData(`mi-grupo-${route.params.id}`));
 <template>
   <PageSection v-if="group" :title="`${$t('grupos.group')} ${group.code}`">
     <p>
-      {{ $t(`grupos.stages.${group.stage}`) }} · {{ group.periodo.label }} · {{ group.startsOn }} —
-      {{ group.endsOn }} · {{ $t(`grupos.states.${group.state}`) }}
+      {{ $t(`grupos.stages.${group.stage}`) }} · {{ group.periodo.label }} ·
+      {{ formatDate(group.startsOn) }} — {{ formatDate(group.endsOn) }} ·
+      <StateBadge vocab="grupo" :state="group.state" />
     </p>
     <h2>{{ $t("grupos.protocolos") }}</h2>
     <p v-if="!group.ejecuciones.length">{{ $t("grupos.noProtocolos") }}</p>

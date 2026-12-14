@@ -10,9 +10,12 @@ const { user } = useAuth();
 const apiBase = useRuntimeConfig().public.apiBase;
 const id = String(route.params.id);
 const { pending, message: error, run } = useSubmit();
+const { ask } = useConfirm();
+const { t } = useI18n();
 
-const { data: conversation } = await useAsyncData(`conversation-${id}`, () =>
-  api<ConversationDetail>(`/conversations/${id}`),
+const { data: conversation, refresh: refreshConversation } = await useAsyncData(
+  `conversation-${id}`,
+  () => api<ConversationDetail>(`/conversations/${id}`),
 );
 const { data: first } = await useAsyncData(`messages-${id}`, () =>
   api<MessagePage>(`/conversations/${id}/messages`),
@@ -32,6 +35,8 @@ async function markRead() {
   if (!conversation.value?.isParticipant) return;
   try {
     await api(`/conversations/${id}/read`, { method: "POST" });
+    // The list beside the conversation drops its unread count.
+    await refreshNuxtData("conversations");
   } catch {
     // Not important: the next visit marks it again.
   }
@@ -112,6 +117,13 @@ async function saveEdit(m: Message) {
   }
 }
 async function remove(m: Message) {
+  const sure = await ask({
+    title: t("messages.deleteTitle"),
+    body: t("messages.confirmDelete"),
+    confirmLabel: t("common.delete"),
+    destructive: true,
+  });
+  if (!sure) return;
   const updated = await run(() => api<Message>(`/messages/${m.id}`, { method: "DELETE" }));
   if (updated) upsert(updated);
 }
@@ -126,75 +138,234 @@ const nameOf = (userId: string) => {
   const p = conversation.value?.participants.find((x) => x.userId === userId);
   return p ? `${p.name} ${p.lastName}` : "";
 };
+const photo = (userId: string) => {
+  const avatarId = conversation.value?.participants.find((x) => x.userId === userId)?.avatarId;
+  return avatarId ? `${apiBase}/archivos/${avatarId}` : null;
+};
+
+// "Visto" under my latest message once the other people have read up to it.
+useLive([`conversation:${id}`], refreshConversation);
+const lastMine = computed(() =>
+  [...items.value].reverse().find((m) => m.authorId === user.value?.id && !m.deleted),
+);
+const seenBy = computed(() => {
+  const m = lastMine.value;
+  if (!m || !conversation.value) return 0;
+  return conversation.value.reads.filter((r) => r.lastReadAt >= m.createdAt).length;
+});
+const seenLabel = computed(() => {
+  const total = conversation.value?.reads.length ?? 0;
+  if (seenBy.value === 0) return "";
+  return total > 1 ? t("chat.seenBy", { n: seenBy.value }) : t("chat.seen");
+});
 const canWrite = computed(
   () => conversation.value?.isParticipant && conversation.value.state === "open",
 );
 </script>
 
 <template>
-  <PageSection v-if="conversation" :title="$t('messages.conversation')">
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p>{{ conversation.participants.map((p) => `${p.name} ${p.lastName}`).join(", ") }}</p>
-    <p>
-      {{ $t(`messages.states.${conversation.state}`) }} · <em>{{ conversation.staffNotice }}</em>
-    </p>
-    <button v-if="canWrite" type="button" :disabled="pending" @click="close">
-      {{ $t("messages.close") }}
-    </button>
+  <div v-if="conversation">
+    <UiAlert v-if="error" tone="danger">{{ error }}</UiAlert>
+    <div class="chat">
+      <header class="chat-head">
+        <NuxtLink to="/mensajes" class="chat-back md:hidden" :aria-label="$t('chat.back')">
+          <UiIcon name="caret-down" />
+        </NuxtLink>
+        <span class="chat-avatars" aria-hidden="true">
+          <UiAvatar
+            v-for="p in conversation.participants
+              .filter((x) => x.userId !== user?.id || (conversation?.participants.length ?? 0) < 2)
+              .slice(0, 2)"
+            :key="p.userId"
+            :name="`${p.name} ${p.lastName}`"
+            :src="photo(p.userId)"
+            :size="40"
+          />
+        </span>
+        <div class="chat-title">
+          <p class="chat-names">
+            {{
+              conversation.participants
+                .filter((p) => p.userId !== user?.id || !conversation?.isParticipant)
+                .map((p) => `${p.name} ${p.lastName}`)
+                .join(", ")
+            }}
+          </p>
+          <StateBadge vocab="conversacion" :state="conversation.state" />
+        </div>
+        <button
+          v-if="canWrite"
+          type="button"
+          data-variant="tertiary"
+          :disabled="pending"
+          :aria-busy="pending || undefined"
+          @click="close"
+        >
+          {{ $t("messages.close") }}
+        </button>
+      </header>
+      <p class="chat-notice">
+        <UiIcon name="eye" />
+        <small>{{ conversation.staffNotice }}</small>
+      </p>
 
-    <button v-if="hasMore" type="button" @click="older">{{ $t("messages.older") }}</button>
-    <ul>
-      <li v-for="m in items" :key="m.id">
-        <strong>{{ nameOf(m.authorId) }}</strong>
-        <time :datetime="m.createdAt"> {{ new Date(m.createdAt).toLocaleString("es-MX") }}</time>
-        <em v-if="m.edited"> · {{ $t("messages.edited") }}</em>
-        <p v-if="m.deleted">
-          <em>{{ $t("messages.deleted") }}</em>
-        </p>
-        <template v-else>
-          <form v-if="editing === m.id" @submit.prevent="saveEdit(m)">
-            <input v-model="draft" maxlength="2000" :aria-label="$t('messages.text')" required />
-            <button type="submit">{{ $t("common.save") }}</button>
-            <button type="button" @click="editing = null">{{ $t("common.cancel") }}</button>
-          </form>
-          <p v-else-if="m.body" style="white-space: pre-wrap">{{ m.body }}</p>
-          <ul v-if="m.attachments.length">
-            <li v-for="a in m.attachments" :key="a.id">
-              <img
-                v-if="a.contentType.startsWith('image/')"
-                :src="`${apiBase}/archivos/${a.id}`"
-                :alt="a.filename"
-                width="160"
-              />
-              <a v-else :href="`${apiBase}/archivos/${a.id}`">{{ a.filename }}</a>
-            </li>
-          </ul>
-          <template v-if="canWrite && m.authorId === user?.id && editing !== m.id">
-            <button type="button" @click="startEdit(m)">{{ $t("messages.edit") }}</button>
-            <button type="button" @click="remove(m)">{{ $t("common.delete") }}</button>
-          </template>
+      <UiChatLog>
+        <div v-if="hasMore" class="chat-older">
+          <button type="button" data-variant="tertiary" @click="older">
+            {{ $t("messages.older") }}
+          </button>
+        </div>
+        <template v-for="g in groupMessages(items)" :key="g.key">
+          <p v-if="g.newDay" class="chat-day">
+            <span>{{
+              chatDayLabel(g.day).kind === "date"
+                ? formatDate(g.day)
+                : $t(`chat.${chatDayLabel(g.day).kind}`)
+            }}</span>
+          </p>
+          <div class="msg-group" :data-mine="g.authorId === user?.id ? '' : undefined">
+            <UiAvatar
+              v-if="g.authorId !== user?.id"
+              :name="nameOf(g.authorId)"
+              :src="photo(g.authorId)"
+              :size="32"
+              class="msg-avatar"
+            />
+            <div class="msg-col">
+              <p v-if="g.authorId !== user?.id" class="msg-author">{{ nameOf(g.authorId) }}</p>
+              <div
+                v-for="(m, mi) in g.messages"
+                :key="m.id"
+                class="msg"
+                :data-msg="m.id"
+                :data-deleted="m.deleted ? '' : undefined"
+              >
+                <div class="bubble">
+                  <p v-if="m.deleted" class="bubble-deleted">{{ $t("messages.deleted") }}</p>
+                  <template v-else>
+                    <form v-if="editing === m.id" class="bubble-edit" @submit.prevent="saveEdit(m)">
+                      <textarea
+                        v-model="draft"
+                        maxlength="2000"
+                        rows="2"
+                        :aria-label="$t('messages.text')"
+                        required
+                        @keydown.enter.exact.prevent="draft.trim() && saveEdit(m)"
+                        @keydown.esc="editing = null"
+                      />
+                      <div class="bubble-edit-actions">
+                        <button type="button" data-variant="tertiary" @click="editing = null">
+                          {{ $t("common.cancel") }}
+                        </button>
+                        <button type="submit">{{ $t("common.save") }}</button>
+                      </div>
+                    </form>
+                    <p v-else-if="m.body" class="bubble-text">{{ m.body }}</p>
+                    <ul v-if="m.attachments.length" class="bubble-files">
+                      <li v-for="a in m.attachments" :key="a.id">
+                        <a
+                          v-if="a.contentType.startsWith('image/')"
+                          :href="`${apiBase}/archivos/${a.id}`"
+                          class="bubble-image"
+                        >
+                          <img
+                            :src="`${apiBase}/archivos/${a.id}`"
+                            :alt="a.filename"
+                            loading="lazy"
+                          />
+                        </a>
+                        <a v-else :href="`${apiBase}/archivos/${a.id}`" class="bubble-file">
+                          <UiIcon name="file-text" /><span>{{ a.filename }}</span>
+                        </a>
+                      </li>
+                    </ul>
+                  </template>
+                </div>
+                <div
+                  v-if="canWrite && m.authorId === user?.id && !m.deleted && editing !== m.id"
+                  class="msg-actions"
+                  role="group"
+                  :aria-label="$t('chat.messageActions')"
+                >
+                  <button
+                    type="button"
+                    data-variant="tertiary"
+                    :aria-label="$t('messages.edit')"
+                    :title="$t('messages.edit')"
+                    @click="startEdit(m)"
+                  >
+                    <UiIcon name="pencil-simple" />
+                  </button>
+                  <button
+                    type="button"
+                    data-variant="danger-quiet"
+                    :aria-label="$t('common.delete')"
+                    :title="$t('common.delete')"
+                    @click="remove(m)"
+                  >
+                    <UiIcon name="trash" />
+                  </button>
+                </div>
+                <p v-if="mi === g.messages.length - 1" class="msg-meta">
+                  <time :datetime="m.createdAt">{{ formatTime(m.createdAt) }}</time>
+                  <template v-if="m.edited"> · {{ $t("messages.edited") }}</template>
+                  <template v-if="m.id === lastMine?.id && seenLabel"> · {{ seenLabel }}</template>
+                </p>
+              </div>
+            </div>
+          </div>
         </template>
-      </li>
-    </ul>
+      </UiChatLog>
 
-    <form v-if="canWrite" @submit.prevent="send">
-      <FormField v-slot="{ id: fid }" :label="$t('messages.text')">
-        <textarea :id="fid" v-model="body" maxlength="2000" rows="3" />
-      </FormField>
-      <ul>
-        <li v-for="f in files" :key="f.id">{{ f.filename }}</li>
-      </ul>
-      <FormField v-if="files.length < 5" v-slot="{ id: fid }" :label="$t('messages.attach')">
-        <input
-          :id="fid"
-          type="file"
-          accept="application/pdf,image/png,image/jpeg,image/webp"
-          @change="attach"
-        />
-      </FormField>
-      <button type="submit" :disabled="pending || (!body.trim() && !files.length)">
-        {{ $t("messages.send") }}
-      </button>
-    </form>
-  </PageSection>
+      <form v-if="canWrite" class="composer" @submit.prevent="send">
+        <ul v-if="files.length" class="composer-files" :aria-label="$t('messages.attach')">
+          <li v-for="(f, fi) in files" :key="f.id">
+            <UiIcon name="file-text" /><span>{{ f.filename }}</span>
+            <button
+              type="button"
+              data-variant="tertiary"
+              :aria-label="`${$t('chat.removeFile')}: ${f.filename}`"
+              @click="files.splice(fi, 1)"
+            >
+              <UiIcon name="x" />
+            </button>
+          </li>
+        </ul>
+        <div class="composer-row">
+          <label v-if="files.length < 5" class="composer-attach" :title="$t('messages.attach')">
+            <UiIcon name="plus" />
+            <span class="sr-only">{{ $t("messages.attach") }}</span>
+            <input
+              type="file"
+              class="sr-only"
+              accept="application/pdf,image/png,image/jpeg,image/webp"
+              @change="attach"
+            />
+          </label>
+          <textarea
+            v-model="body"
+            class="composer-input"
+            maxlength="2000"
+            rows="1"
+            :aria-label="$t('messages.text')"
+            :aria-describedby="`${id}-hint`"
+            @keydown.enter.exact.prevent="(body.trim() || files.length) && !pending && send()"
+          />
+          <button
+            type="submit"
+            class="composer-send"
+            :disabled="pending || (!body.trim() && !files.length)"
+            :aria-busy="pending || undefined"
+          >
+            {{ $t("messages.send") }}
+          </button>
+        </div>
+        <small :id="`${id}-hint`" class="composer-hint">{{ $t("chat.hint") }}</small>
+      </form>
+      <p v-else class="composer-closed">
+        <UiIcon name="lock-key" />
+        {{ conversation.isParticipant ? $t("chat.closed") : $t("chat.readOnly") }}
+      </p>
+    </div>
+  </div>
 </template>

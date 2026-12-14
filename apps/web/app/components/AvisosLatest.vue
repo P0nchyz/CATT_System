@@ -13,7 +13,7 @@ useLive(["avisos"], refresh);
 <template>
   <section aria-labelledby="home-avisos">
     <h2 id="home-avisos">{{ $t("avisos.title") }}</h2>
-    <p v-if="data && data.items.length === 0">{{ $t("avisos.none") }}</p>
+    <UiEmptyState v-if="data && data.items.length === 0">{{ $t("avisos.none") }}</UiEmptyState>
     <AvisoPost v-for="a in data?.items ?? []" :key="a.id" :aviso="a" link :level="3" />
     <p>
       <NuxtLink to="/avisos">{{ $t("avisos.all") }}</NuxtLink>

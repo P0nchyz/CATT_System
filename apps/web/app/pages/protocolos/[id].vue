@@ -148,132 +148,200 @@ useLive(["protocolos", `protocolo:${route.params.id}`], refresh);
 
 <template>
   <PageSection :title="protocolo?.title ?? $t('protocolo.title')">
-    <p v-if="message" role="alert">{{ message }}</p>
-    <ProtocoloInfo v-if="protocolo" :protocolo="protocolo" />
-
-    <form v-if="protocolo && replaceable" @submit.prevent="replaceDirector">
-      <h2>{{ $t("protocolo.replaceDirector") }}</h2>
-      <FormField v-slot="{ id }" :label="$t('protocolo.replaceWhich')">
-        <select :id="id" v-model="swap.position" required>
-          <option :value="0" disabled>—</option>
-          <option
-            v-for="d in protocolo.directores.filter((x) => x.userId)"
-            :key="d.position"
-            :value="d.position"
-          >
-            {{ fullName(d) }}
-          </option>
-        </select>
-      </FormField>
-      <FormField v-slot="{ id }" :label="$t('protocolo.replaceWith')">
-        <select :id="id" v-model="swap.userId" required>
-          <option value="" disabled>—</option>
-          <option v-for="p in profesores?.items" :key="p.userId" :value="p.userId">
-            {{ fullName(p) }}
-          </option>
-        </select>
-      </FormField>
-      <button type="submit" :disabled="pending">{{ $t("protocolo.replace") }}</button>
-    </form>
-
-    <template v-if="protocolo && reviewing">
-      <h2>{{ $t("protocolo.review") }}</h2>
-
-      <template v-for="d in protocolo.directores" :key="d.position">
-        <p v-if="d.solicitud">
-          {{ d.name }} {{ d.lastName }} — {{ $t("protocolo.pendingExterno") }}
-          <button type="button" :disabled="pending" @click="approveExterno(d.position)">
-            {{ $t("protocolo.approveExterno") }}
-          </button>
-        </p>
-      </template>
-      <div v-if="issued">
-        <p>{{ $t("protocolo.linkOnce") }}</p>
-        <input readonly :value="issued.link" />
-      </div>
-
-      <form @submit.prevent="approveFormat">
-        <FormField v-slot="{ id }" :label="$t('protocolo.publicId')" :errors="fieldErrors.publicId">
-          <input :id="id" v-model="publicId" required />
-        </FormField>
-        <button type="submit" :disabled="pending">{{ $t("protocolo.approveFormat") }}</button>
-      </form>
-
-      <form @submit.prevent="rejectFormat">
-        <FormField v-slot="{ id }" :label="$t('protocolo.reason')" :errors="fieldErrors.reason">
-          <textarea :id="id" v-model="reason" maxlength="2000" required />
-        </FormField>
-        <button type="submit" :disabled="pending">{{ $t("protocolo.rejectFormat") }}</button>
-      </form>
-    </template>
-
-    <template v-if="protocolo && selecting">
-      <h2>{{ $t("protocolo.sinodalSelection") }}</h2>
-      <p v-if="protocolo.state === 'academy_approved'">{{ $t("protocolo.preassignHint") }}</p>
-      <div v-for="n in [1, 2, 3]" :key="n">
-        <FormField v-slot="{ id }" :label="$t('protocolo.slot', { n })">
-          <select
-            :id="id"
-            :value="protocolo.sinodales.find((s) => s.slot === n)?.academia?.id ?? ''"
-            @change="setAcademia(n, ($event.target as HTMLSelectElement).value)"
-          >
-            <option value="">—</option>
-            <option v-for="a in academias?.items" :key="a.id" :value="a.id">{{ a.nombre }}</option>
-          </select>
-        </FormField>
-        <button
-          v-if="protocolo.sinodales.find((s) => s.slot === n)?.sinodal"
-          type="button"
-          :disabled="pending"
-          @click="slotAction(`${n}/unassign`)"
-        >
-          {{ $t("protocolo.unassign") }}
-        </button>
-      </div>
-      <button
-        v-if="protocolo.state === 'academy_approved'"
-        type="button"
-        :disabled="pending"
-        @click="slotAction('confirm')"
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
+    <ProtocoloInfo v-if="protocolo" :protocolo="protocolo">
+      <template
+        v-if="
+          replaceable ||
+          reviewing ||
+          selecting ||
+          protocolo.canEvaluate ||
+          (user?.type === 'personal_catt' && protocolo.state === 'awaiting_dictamen')
+        "
+        #acciones
       >
-        {{ $t("protocolo.confirmAcademias") }}
-      </button>
-      <button v-else type="button" :disabled="pending" @click="slotAction('start')">
-        {{ $t("protocolo.startReview") }}
-      </button>
-    </template>
+        <form v-if="protocolo && replaceable" class="panel" @submit.prevent="replaceDirector">
+          <h2>{{ $t("protocolo.replaceDirector") }}</h2>
+          <FormField v-slot="{ id, a11y }" :label="$t('protocolo.replaceWhich')">
+            <select :id="id" v-bind="a11y" v-model="swap.position" required>
+              <option :value="0" disabled>—</option>
+              <option
+                v-for="d in protocolo.directores.filter((x) => x.userId)"
+                :key="d.position"
+                :value="d.position"
+              >
+                {{ fullName(d) }}
+              </option>
+            </select>
+          </FormField>
+          <FormField v-slot="{ id, a11y }" :label="$t('protocolo.replaceWith')">
+            <select :id="id" v-bind="a11y" v-model="swap.userId" required>
+              <option value="" disabled>—</option>
+              <option v-for="p in profesores?.items" :key="p.userId" :value="p.userId">
+                {{ fullName(p) }}
+              </option>
+            </select>
+          </FormField>
+          <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+            {{ $t("protocolo.replace") }}
+          </button>
+        </form>
 
-    <template v-if="protocolo?.canEvaluate">
-      <h2>{{ $t("protocolo.evaluate") }}</h2>
-      <p>{{ $t("protocolo.evaluateHint") }}</p>
-      <form @submit.prevent="evaluate">
-        <FormField v-slot="{ id }" :label="$t('protocolo.evaluationFile')">
-          <input :id="id" type="file" accept="application/pdf" required @change="pick" />
-        </FormField>
-        <FormField v-slot="{ id }" :label="$t('protocolo.verdict')">
-          <select :id="id" v-model="verdict">
-            <option value="approve">{{ $t("protocolo.verdicts.approve") }}</option>
-            <option value="reject">{{ $t("protocolo.verdicts.reject") }}</option>
-          </select>
-        </FormField>
-        <button type="submit" :disabled="pending">{{ $t("protocolo.sendEvaluation") }}</button>
-      </form>
-    </template>
+        <section v-if="protocolo && reviewing" class="panel">
+          <h2>{{ $t("protocolo.review") }}</h2>
 
-    <template
-      v-if="protocolo && user?.type === 'personal_catt' && protocolo.state === 'awaiting_dictamen'"
-    >
-      <h2>{{ $t("protocolo.dictamen") }}</h2>
-      <p>{{ $t("protocolo.dictamenHint") }}</p>
-      <form @submit.prevent="sendDictamen">
-        <FormField v-slot="{ id }" :label="$t('protocolo.dictamenFile')">
-          <input :id="id" type="file" accept="application/pdf" required @change="pick" />
-        </FormField>
-        <FormField v-slot="{ id }" :label="$t('protocolo.reason')">
-          <textarea :id="id" v-model="dictamenReason" maxlength="2000" />
-        </FormField>
-        <button type="submit" :disabled="pending">{{ $t("protocolo.sendDictamen") }}</button>
-      </form>
-    </template>
+          <template v-for="d in protocolo.directores" :key="d.position">
+            <p v-if="d.solicitud">
+              {{ d.name }} {{ d.lastName }} — {{ $t("protocolo.pendingExterno") }}
+              <button
+                type="button"
+                :disabled="pending"
+                :aria-busy="pending || undefined"
+                @click="approveExterno(d.position)"
+              >
+                {{ $t("protocolo.approveExterno") }}
+              </button>
+            </p>
+          </template>
+          <div v-if="issued">
+            <p>{{ $t("protocolo.linkOnce") }}</p>
+            <input readonly :value="issued.link" />
+          </div>
+
+          <form @submit.prevent="approveFormat">
+            <FormField
+              v-slot="{ id, a11y }"
+              :label="$t('protocolo.publicId')"
+              :errors="fieldErrors.publicId"
+            >
+              <input :id="id" v-bind="a11y" v-model="publicId" required />
+            </FormField>
+            <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+              {{ $t("protocolo.approveFormat") }}
+            </button>
+          </form>
+
+          <form @submit.prevent="rejectFormat">
+            <FormField
+              v-slot="{ id, a11y }"
+              :label="$t('protocolo.reason')"
+              :errors="fieldErrors.reason"
+            >
+              <textarea :id="id" v-bind="a11y" v-model="reason" maxlength="2000" required />
+            </FormField>
+            <button
+              type="submit"
+              :disabled="pending"
+              data-variant="danger"
+              :aria-busy="pending || undefined"
+            >
+              {{ $t("protocolo.rejectFormat") }}
+            </button>
+          </form>
+        </section>
+
+        <section v-if="protocolo && selecting" class="panel">
+          <h2>{{ $t("protocolo.sinodalSelection") }}</h2>
+          <p v-if="protocolo.state === 'academy_approved'">{{ $t("protocolo.preassignHint") }}</p>
+          <div v-for="n in [1, 2, 3]" :key="n">
+            <FormField v-slot="{ id, a11y }" :label="$t('protocolo.slot', { n })">
+              <select
+                :id="id"
+                v-bind="a11y"
+                :value="protocolo.sinodales.find((s) => s.slot === n)?.academia?.id ?? ''"
+                @change="setAcademia(n, ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="">—</option>
+                <option v-for="a in academias?.items" :key="a.id" :value="a.id">
+                  {{ a.nombre }}
+                </option>
+              </select>
+            </FormField>
+            <button
+              v-if="protocolo.sinodales.find((s) => s.slot === n)?.sinodal"
+              type="button"
+              :disabled="pending"
+              data-variant="danger"
+              :aria-busy="pending || undefined"
+              @click="slotAction(`${n}/unassign`)"
+            >
+              {{ $t("protocolo.unassign") }}
+            </button>
+          </div>
+          <button
+            v-if="protocolo.state === 'academy_approved'"
+            type="button"
+            :disabled="pending"
+            :aria-busy="pending || undefined"
+            @click="slotAction('confirm')"
+          >
+            {{ $t("protocolo.confirmAcademias") }}
+          </button>
+          <button
+            v-else
+            type="button"
+            :disabled="pending"
+            :aria-busy="pending || undefined"
+            @click="slotAction('start')"
+          >
+            {{ $t("protocolo.startReview") }}
+          </button>
+        </section>
+
+        <section v-if="protocolo?.canEvaluate" class="panel">
+          <h2>{{ $t("protocolo.evaluate") }}</h2>
+          <p>{{ $t("protocolo.evaluateHint") }}</p>
+          <form @submit.prevent="evaluate">
+            <FormField v-slot="{ id, a11y }" :label="$t('protocolo.evaluationFile')">
+              <input
+                :id="id"
+                v-bind="a11y"
+                type="file"
+                accept="application/pdf"
+                required
+                @change="pick"
+              />
+            </FormField>
+            <FormField v-slot="{ id, a11y }" :label="$t('protocolo.verdict')">
+              <select :id="id" v-bind="a11y" v-model="verdict">
+                <option value="approve">{{ $t("protocolo.verdicts.approve") }}</option>
+                <option value="reject">{{ $t("protocolo.verdicts.reject") }}</option>
+              </select>
+            </FormField>
+            <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+              {{ $t("protocolo.sendEvaluation") }}
+            </button>
+          </form>
+        </section>
+
+        <section
+          v-if="
+            protocolo && user?.type === 'personal_catt' && protocolo.state === 'awaiting_dictamen'
+          "
+          class="panel"
+        >
+          <h2>{{ $t("protocolo.dictamen") }}</h2>
+          <p>{{ $t("protocolo.dictamenHint") }}</p>
+          <form @submit.prevent="sendDictamen">
+            <FormField v-slot="{ id, a11y }" :label="$t('protocolo.dictamenFile')">
+              <input
+                :id="id"
+                v-bind="a11y"
+                type="file"
+                accept="application/pdf"
+                required
+                @change="pick"
+              />
+            </FormField>
+            <FormField v-slot="{ id, a11y }" :label="$t('protocolo.reason')">
+              <textarea :id="id" v-bind="a11y" v-model="dictamenReason" maxlength="2000" />
+            </FormField>
+            <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+              {{ $t("protocolo.sendDictamen") }}
+            </button>
+          </form>
+        </section>
+      </template>
+    </ProtocoloInfo>
   </PageSection>
 </template>

@@ -200,8 +200,8 @@ model UserEmail {
   userId    String   @map("user_id") @db.Uuid
   email     String   @unique @db.Citext
   isPrimary Boolean  @default(false) @map("is_primary")
-  /// Shown to people who may see the profile (the owner decides).
-  isPublic  Boolean  @default(false) @map("is_public")
+  /// Shown to anyone signed in unless the owner marks it private.
+  isPublic  Boolean  @default(true) @map("is_public")
   label     String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -217,7 +217,7 @@ model UserPhone {
   userId    String   @map("user_id") @db.Uuid
   phone     String
   isPrimary Boolean  @default(false) @map("is_primary")
-  isPublic  Boolean  @default(false) @map("is_public")
+  isPublic  Boolean  @default(true) @map("is_public")
   label     String
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -233,7 +233,7 @@ model UserSocial {
   userId    String   @map("user_id") @db.Uuid
   url       String
   label     String
-  isPublic  Boolean  @default(false) @map("is_public")
+  isPublic  Boolean  @default(true) @map("is_public")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 

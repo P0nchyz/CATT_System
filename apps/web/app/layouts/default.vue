@@ -28,6 +28,23 @@ const crumbs = computed(() => {
   ];
 });
 
+/** Staff screens (lists and tables) use the compact density. */
+const compact = computed(
+  () => route.path.startsWith("/admin") || ["/academias", "/calendario"].includes(route.path),
+);
+
+const menuOpen = ref(false);
+const menuButton = ref<HTMLButtonElement | null>(null);
+watch(
+  () => route.path,
+  () => (menuOpen.value = false),
+);
+function closeMenu() {
+  if (!menuOpen.value) return;
+  menuOpen.value = false;
+  menuButton.value?.focus();
+}
+
 const active = (to: string) =>
   here.value.account ? route.path === to : here.value.item?.to === to;
 
@@ -44,28 +61,68 @@ onMounted(() => {
 
 <template>
   <div>
-    <header class="border-b border-slate-300">
-      <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-4 py-3">
-        <NuxtLink to="/" class="font-semibold">{{ $t("app.name") }}</NuxtLink>
-        <nav v-if="usable" :aria-label="$t('nav.primary')" class="flex-1">
-          <ul>
-            <li v-for="s in sections" :key="s.id">
+    <a
+      href="#contenido"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-(--z-toast) focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:font-display focus:font-semibold focus:shadow-lg"
+      >{{ $t("nav.skip") }}</a
+    >
+    <header
+      class="sticky top-0 z-(--z-header) bg-surface-brand text-fg-on-brand"
+      data-surface="brand"
+    >
+      <div
+        class="mx-auto flex max-w-page flex-wrap items-center gap-x-2 px-4 md:px-6 lg:min-h-(--header-h) lg:flex-nowrap lg:px-8"
+      >
+        <NuxtLink
+          to="/"
+          class="order-1 flex min-h-(--header-h) items-center py-2 pr-4 font-display text-lg font-bold text-fg-on-brand no-underline hover:text-fg-on-brand"
+          >{{ $t("app.name") }}</NuxtLink
+        >
+        <button
+          v-if="usable"
+          ref="menuButton"
+          type="button"
+          class="menu-toggle order-2 ml-auto lg:hidden"
+          aria-controls="menu-principal"
+          :aria-expanded="menuOpen"
+          @click="menuOpen = !menuOpen"
+        >
+          {{ $t("nav.menu") }}
+        </button>
+        <nav
+          v-if="usable"
+          id="menu-principal"
+          :aria-label="$t('nav.primary')"
+          class="primary-nav order-4 -mx-4 w-[calc(100%+2rem)] px-4 md:-mx-6 md:w-[calc(100%+3rem)] md:px-6 lg:order-2 lg:mx-0 lg:block lg:w-auto lg:flex-1 lg:px-0"
+          :class="{ hidden: !menuOpen }"
+          :data-open="menuOpen ? '' : undefined"
+          @keydown.esc="closeMenu"
+        >
+          <ul class="flex flex-col lg:flex-row">
+            <li v-for="s in sections" :key="s.id" class="shrink-0">
               <NuxtLink
                 :to="landing(s)"
                 :aria-current="here.section?.id === s.id ? 'true' : undefined"
+                >{{ $t(s.label) }}</NuxtLink
               >
-                {{ $t(s.label) }}
-              </NuxtLink>
             </li>
           </ul>
         </nav>
-        <span v-else class="flex-1" />
-        <nav v-if="user" :aria-label="$t('nav.utility')">
-          <ul>
+        <span v-else class="order-2 flex-1" />
+        <nav
+          v-if="user"
+          :aria-label="$t('nav.utility')"
+          class="utility-nav order-2 lg:order-3 lg:ml-0"
+        >
+          <ul class="flex items-center">
             <li v-if="usable">
-              <NuxtLink to="/notificaciones">
+              <NuxtLink to="/notificaciones" class="inline-flex items-center gap-2">
                 {{ $t("nav.notificaciones") }}
-                <span v-if="unread > 0">({{ unread }})</span>
+                <span
+                  v-if="unread > 0"
+                  class="inline-flex min-w-5 items-center justify-center rounded-full bg-surface px-1.5 font-display text-xs font-bold text-heading"
+                  >{{ unread }}</span
+                >
               </NuxtLink>
             </li>
             <li v-if="usable">
@@ -74,12 +131,18 @@ onMounted(() => {
               </NuxtLink>
             </li>
             <li>
-              <button type="button" @click="logout()">{{ $t("nav.logout") }}</button>
+              <button type="button" data-variant="header" @click="logout()">
+                {{ $t("nav.logout") }}
+              </button>
             </li>
           </ul>
         </nav>
-        <nav v-else :aria-label="$t('nav.utility')">
-          <ul>
+        <nav
+          v-else
+          :aria-label="$t('nav.utility')"
+          class="utility-nav order-2 ml-auto lg:order-3 lg:ml-0"
+        >
+          <ul class="flex items-center">
             <li>
               <NuxtLink to="/iniciar-sesion">{{ $t("nav.login") }}</NuxtLink>
             </li>
@@ -89,30 +152,41 @@ onMounted(() => {
           </ul>
         </nav>
       </div>
-      <nav
-        v-if="usable && secondary.length > 1"
-        :aria-label="$t('nav.secondary')"
-        class="mx-auto max-w-5xl px-4 pb-3"
-      >
-        <ul>
-          <li v-for="i in secondary" :key="i.to">
-            <NuxtLink :to="i.to" :aria-current="active(i.to) ? 'page' : undefined">
-              {{ $t(i.label) }}
-            </NuxtLink>
-          </li>
-        </ul>
-      </nav>
     </header>
+    <nav
+      v-if="usable && secondary.length > 1"
+      :aria-label="$t('nav.secondary')"
+      class="secondary-nav overflow-x-auto border-b border-line bg-surface"
+    >
+      <ul class="mx-auto flex max-w-page px-2 md:px-4 lg:px-6">
+        <li v-for="i in secondary" :key="i.to" class="shrink-0">
+          <NuxtLink :to="i.to" :aria-current="active(i.to) ? 'page' : undefined">{{
+            $t(i.label)
+          }}</NuxtLink>
+        </li>
+      </ul>
+    </nav>
     <p
       v-if="clock?.simulated"
       role="status"
-      class="border-b border-slate-300 px-4 py-1 text-center"
+      class="border-b border-warning-icon bg-warning-bg px-4 py-2 text-center text-sm font-medium text-warning-fg"
     >
       {{ $t("clock.banner", { date: clock.today }) }}
     </p>
-    <main class="mx-auto max-w-5xl px-4 py-8">
-      <nav v-if="usable && crumbs.length" :aria-label="$t('nav.breadcrumb')">
-        <ol>
+    <UiToastRegion />
+    <ConfirmHost />
+    <main
+      id="contenido"
+      tabindex="-1"
+      :data-density="compact ? 'compact' : undefined"
+      class="mx-auto max-w-page px-4 py-6 focus:outline-none md:px-6 md:py-8 lg:px-8"
+    >
+      <nav
+        v-if="usable && crumbs.length"
+        :aria-label="$t('nav.breadcrumb')"
+        class="breadcrumb mb-4"
+      >
+        <ol class="flex flex-wrap items-center">
           <li v-for="c in crumbs" :key="c.to">
             <NuxtLink :to="c.to">{{ $t(c.label) }}</NuxtLink>
           </li>

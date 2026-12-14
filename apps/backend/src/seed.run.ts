@@ -249,7 +249,7 @@ export async function runSeed(deps: SeedDeps) {
   // The profesor accepts it: a conversation opens and they exchange a couple of messages.
   const [consulta] = await propuestas.myConsultas(valeria!);
   await propuestas.accept(profId["prof.torres"]!, robot, consulta!.id);
-  const [conversation] = (await messaging.mine(valeria!)).items;
+  const [conversation] = (await messaging.mine({ userId: valeria!, type: "ALUMNO" })).items;
   await messaging.send(profId["prof.torres"]!, conversation!.id, {
     body: "Hola Valeria, cuéntame qué experiencia tienes.",
     archivoIds: [],

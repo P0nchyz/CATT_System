@@ -122,9 +122,12 @@ export const canalCommentRequestSchema = z.object({
   body: z.string().trim().min(1).max(CANAL_COMMENT_MAX),
 });
 
+/** A person in a channel: the photo (`/archivos/:id`) only where the viewer may see the profile. */
+export const canalPersonSchema = personRefSchema.extend({ avatarId: z.string().nullable() });
+
 export const canalCommentSchema = z.object({
   id: z.string(),
-  author: personRefSchema,
+  author: canalPersonSchema,
   /** Empty when deleted. */
   body: z.string(),
   createdAt: z.string(),
@@ -261,7 +264,7 @@ export type Agenda = z.infer<typeof agendaSchema>;
 export const canalItemSchema = z.object({
   id: z.string(),
   kind: z.enum(CANAL_ITEM_KINDS),
-  author: personRefSchema,
+  author: canalPersonSchema,
   authorRole: z.enum(CANAL_ROLES),
   title: z.string(),
   body: z.string(),
@@ -292,6 +295,14 @@ export const canalSchema = z.object({
   open: z.boolean(),
   /** The conversation of the alumnos and directores (null until the stage starts, and for others). */
   chatId: z.string().nullable(),
+  /** Everyone in the channel, one entry per role (a person with two roles appears twice). */
+  participants: z.array(
+    z.object({
+      person: personRefSchema,
+      role: z.enum(CANAL_ROLES),
+      avatarId: z.string().nullable(),
+    }),
+  ),
   items: z.array(canalItemSchema),
 });
 export type Canal = z.infer<typeof canalSchema>;

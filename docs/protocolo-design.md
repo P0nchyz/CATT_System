@@ -238,3 +238,11 @@ Resolved:
 8. The public ID is produced by `personal_CATT` when approving, with the whole ID pre-filled: the year of the
    current period, the letter `A` and the next number (highest + 1). The system validates the pattern
    `^\d{4}-[A-Z]\d{3}$` and uniqueness; sequence enforcement is left for later.
+
+## Update 2026-12-14: photos and the phase path
+
+- Contracts export `PROTOCOLO_PHASES` (the normal path as ordered phases) and `protocoloPhaseIndex`; `canceled` is outside it.
+- People in the protocolo, propuesta and admin-grupo payloads carry `avatarId`, set only when the viewer may see that profile
+  (`ProfileService.canView`, so the photo never 404s). Mappers leave it `null`; `PersonPhotosInterceptor` (profile module) fills
+  it on those controllers' responses, with one query for the photos plus a visibility check per photo. A request-only
+  director has no user and therefore no photo.

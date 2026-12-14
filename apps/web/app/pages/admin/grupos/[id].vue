@@ -9,6 +9,7 @@ import type {
 definePageMeta({ types: ["personal_catt"] });
 
 const api = useApi();
+const { ask } = useConfirm();
 const { t } = useI18n();
 const route = useRoute();
 const { pending, message, fieldErrors, run } = useSubmit();
@@ -68,7 +69,13 @@ const publish = () =>
     reload,
   );
 async function remove() {
-  if (!confirm(t("grupos.confirmDelete"))) return;
+  const sure = await ask({
+    title: t("dialog.grupoDelete"),
+    body: t("grupos.confirmDelete"),
+    confirmLabel: t("common.delete"),
+    destructive: true,
+  });
+  if (!sure) return;
   const done = await run(() =>
     api(`/admin/grupos/${route.params.id}`, { method: "DELETE" }).then(() => true),
   );
@@ -106,35 +113,41 @@ useLive(["grupos"], () => Promise.all([refresh(), refreshWaiting()]));
   <PageSection v-if="group" :title="`${$t('grupos.group')} ${group.code}`">
     <p>
       {{ $t(`grupos.stages.${group.stage}`) }} · {{ group.periodo.label }} ·
-      {{ $t(`grupos.states.${group.state}`) }}
+      <StateBadge vocab="grupo" :state="group.state" />
     </p>
     <p role="note">{{ $t("grupos.lockedHint") }}</p>
 
     <form @submit.prevent="save">
-      <FormField v-slot="{ id }" :label="$t('grupos.code')" :errors="fieldErrors.code">
-        <input :id="id" v-model="edit.code" required maxlength="20" />
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.code')" :errors="fieldErrors.code">
+        <input :id="id" v-bind="a11y" v-model="edit.code" required maxlength="20" />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('grupos.startsOn')" :errors="fieldErrors.startsOn">
-        <input :id="id" v-model="edit.startsOn" type="date" required />
+      <FormField
+        v-slot="{ id, a11y }"
+        :label="$t('grupos.startsOn')"
+        :errors="fieldErrors.startsOn"
+      >
+        <input :id="id" v-bind="a11y" v-model="edit.startsOn" type="date" required />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('grupos.endsOn')" :errors="fieldErrors.endsOn">
-        <input :id="id" v-model="edit.endsOn" type="date" required />
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.endsOn')" :errors="fieldErrors.endsOn">
+        <input :id="id" v-bind="a11y" v-model="edit.endsOn" type="date" required />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('grupos.titular')">
-        <select :id="id" v-model="edit.titularId" :disabled="fixed">
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.titular')">
+        <select :id="id" v-bind="a11y" v-model="edit.titularId" :disabled="fixed">
           <option v-for="p in profesores?.items" :key="p.userId" :value="p.userId">
             {{ fullName(p) }}
           </option>
         </select>
       </FormField>
-      <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
+      <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+        {{ $t("common.save") }}
+      </button>
     </form>
 
     <form v-if="fixed" @submit.prevent="replaceTitular">
       <h2>{{ $t("grupos.replaceTitular") }}</h2>
       <p role="note">{{ $t("grupos.replaceTitularHint") }}</p>
-      <FormField v-slot="{ id }" :label="$t('grupos.newTitular')">
-        <select :id="id" v-model="newTitular" required>
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.newTitular')">
+        <select :id="id" v-bind="a11y" v-model="newTitular" required>
           <option value="" disabled>—</option>
           <option
             v-for="p in profesores?.items.filter((x) => x.userId !== group?.titular.userId)"
@@ -145,16 +158,25 @@ useLive(["grupos"], () => Promise.all([refresh(), refreshWaiting()]));
           </option>
         </select>
       </FormField>
-      <button type="submit" :disabled="pending">{{ $t("grupos.replace") }}</button>
+      <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+        {{ $t("grupos.replace") }}
+      </button>
     </form>
 
     <p v-if="group.state === 'draft'">
-      <button type="button" :disabled="pending" @click="publish">{{ $t("grupos.publish") }}</button>
-      <button type="button" :disabled="pending || group.protocolos > 0" @click="remove">
+      <button type="button" :disabled="pending" :aria-busy="pending || undefined" @click="publish">
+        {{ $t("grupos.publish") }}
+      </button>
+      <button
+        type="button"
+        :disabled="pending || group.protocolos > 0"
+        data-variant="danger"
+        @click="remove"
+      >
         {{ $t("common.delete") }}
       </button>
     </p>
-    <p v-if="message" role="alert">{{ message }}</p>
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
 
     <h2>{{ $t("grupos.protocolos") }}</h2>
     <p v-if="!group.ejecuciones.length">{{ $t("grupos.noProtocolos") }}</p>
@@ -198,6 +220,8 @@ useLive(["grupos"], () => Promise.all([refresh(), refreshWaiting()]));
           v-if="e.state === 'assigned'"
           type="button"
           :disabled="pending"
+          data-variant="danger"
+          :aria-busy="pending || undefined"
           @click="unplace(e.id)"
         >
           {{ $t("grupos.unplace") }}
@@ -210,8 +234,8 @@ useLive(["grupos"], () => Promise.all([refresh(), refreshWaiting()]));
       {{ $t("grupos.noCandidates", { stage: $t(`grupos.stages.${group.stage}`) }) }}
     </p>
     <form v-else @submit.prevent="placeIt">
-      <FormField v-slot="{ id }" :label="$t('grupos.protocolo')">
-        <select :id="id" v-model="place.protocoloId" required>
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.protocolo')">
+        <select :id="id" v-bind="a11y" v-model="place.protocoloId" required>
           <option value="" disabled>—</option>
           <option v-for="p in candidates" :key="p.id" :value="p.id">
             {{ p.publicId ?? p.title }} — {{ p.title }}
@@ -219,15 +243,17 @@ useLive(["grupos"], () => Promise.all([refresh(), refreshWaiting()]));
           </option>
         </select>
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('grupos.seguimiento')">
-        <select :id="id" v-model="place.seguimientoId" required>
+      <FormField v-slot="{ id, a11y }" :label="$t('grupos.seguimiento')">
+        <select :id="id" v-bind="a11y" v-model="place.seguimientoId" required>
           <option value="" disabled>—</option>
           <option v-for="p in profesores?.items" :key="p.userId" :value="p.userId">
             {{ fullName(p) }}
           </option>
         </select>
       </FormField>
-      <button type="submit" :disabled="pending">{{ $t("grupos.placeSubmit") }}</button>
+      <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+        {{ $t("grupos.placeSubmit") }}
+      </button>
     </form>
   </PageSection>
 </template>

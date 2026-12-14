@@ -20,7 +20,7 @@ const { data: current } = await useAsyncData("home-current", () =>
     <p v-if="current?.current">{{ $t("calendar.current") }}: {{ current.current.label }}</p>
     <p v-else-if="current?.next">
       {{ $t("calendar.noCurrent") }} {{ $t("calendar.next") }}: {{ current.next.label }} ({{
-        $t("calendar.startsOn", { date: current.next.startsOn })
+        $t("calendar.startsOn", { date: formatDate(current.next.startsOn) })
       }})
     </p>
     <PersonalOverview v-if="user?.type === 'personal_catt'" />

@@ -18,23 +18,44 @@ const fullName = (p: { name: string; lastName: string; secondLastName: string | 
 
 <template>
   <PageSection :title="$t('propuesta.title')">
-    <label v-if="isProfesor">
-      <input v-model="mine" type="checkbox" /> <span>{{ $t("propuesta.onlyMine") }}</span>
-    </label>
-    <p v-if="isProfesor">
-      <NuxtLink to="/propuestas/nueva">{{ $t("propuesta.new") }}</NuxtLink>
-    </p>
-    <p v-if="user?.type === 'alumno'">
-      <NuxtLink to="/propuestas/consultas">{{ $t("propuesta.myConsultas") }}</NuxtLink>
-    </p>
-    <p v-if="!data?.items.length">{{ $t("propuesta.none") }}</p>
-    <ul v-else>
-      <li v-for="p in data.items" :key="p.id">
-        <NuxtLink :to="`/propuestas/${p.id}`">{{ p.title }}</NuxtLink>
-        — {{ $t(`propuesta.states.${p.state}`) }} · {{ fullName(p.profesor) }}
-        <span v-if="p.pendingConsultas">
-          · {{ $t("propuesta.pending", { n: p.pendingConsultas }) }}
-        </span>
+    <div class="toolbar">
+      <label v-if="isProfesor" class="check">
+        <input v-model="mine" type="checkbox" /> <span>{{ $t("propuesta.onlyMine") }}</span>
+      </label>
+      <div class="toolbar-actions">
+        <NuxtLink
+          v-if="user?.type === 'alumno'"
+          to="/propuestas/consultas"
+          class="button"
+          data-variant="secondary"
+        >
+          <UiIcon name="chat-circle-text" />{{ $t("propuesta.myConsultas") }}
+        </NuxtLink>
+        <NuxtLink v-if="isProfesor" to="/propuestas/nueva" class="button">
+          <UiIcon name="plus" />{{ $t("propuesta.new") }}
+        </NuxtLink>
+      </div>
+    </div>
+    <UiEmptyState v-if="!data?.items.length" icon="file-text">{{
+      $t("propuesta.none")
+    }}</UiEmptyState>
+    <ul v-else class="card-list">
+      <li v-for="p in data.items" :key="p.id" class="list-card">
+        <div class="list-card-head">
+          <NuxtLink :to="`/propuestas/${p.id}`" class="list-card-title">{{ p.title }}</NuxtLink>
+        </div>
+        <p class="list-card-badges">
+          <StateBadge vocab="propuesta" :state="p.state" />
+          <UiStatusBadge
+            v-if="p.pendingConsultas"
+            tone="warning"
+            :label="$t('propuesta.pending', { n: p.pendingConsultas })"
+          />
+        </p>
+        <p class="list-card-people">
+          <UiAvatar :name="fullName(p.profesor)" :size="28" />
+          {{ fullName(p.profesor) }}
+        </p>
       </li>
     </ul>
   </PageSection>

@@ -9,11 +9,20 @@ const { data } = await useAsyncData("my-consultas", () => api<ConsultaList>("/co
 
 <template>
   <PageSection :title="$t('propuesta.myConsultas')">
-    <p v-if="!data?.items.length">{{ $t("propuesta.noConsultas") }}</p>
-    <ul v-else>
-      <li v-for="c in data.items" :key="c.id">
-        <NuxtLink :to="`/propuestas/${c.propuestaId}`">{{ c.propuestaTitle }}</NuxtLink>
-        — {{ $t(`propuesta.consultaStates.${c.state}`) }}
+    <UiEmptyState v-if="!data?.items.length" icon="chat-circle-text">{{
+      $t("propuesta.noConsultas")
+    }}</UiEmptyState>
+    <ul v-else class="card-list">
+      <li v-for="c in data.items" :key="c.id" class="list-card">
+        <NuxtLink :to="`/propuestas/${c.propuestaId}`" class="list-card-title">{{
+          c.propuestaTitle
+        }}</NuxtLink>
+        <p class="list-card-badges">
+          <UiStatusBadge
+            :tone="consultaTone(c.state)"
+            :label="$t(`propuesta.consultaStates.${c.state}`)"
+          />
+        </p>
       </li>
     </ul>
   </PageSection>

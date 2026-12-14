@@ -29,6 +29,7 @@ import {
   person,
   personSelect,
   toCommentView,
+  participantsOf,
   toItem,
   type ViewContext,
 } from "./canal.view.js";
@@ -80,30 +81,8 @@ export class CanalService {
     private readonly clock: ClockService,
     private readonly messaging: MessagingService,
     registry: NotificationRegistry,
-    profiles: ProfileService,
+    private readonly profiles: ProfileService,
   ) {
-    // People of the same stage (alumnos, directores, sinodales, seguimiento, titular) can open
-    // each other's profile: names in the channel and the group link to it.
-    profiles.registerRelation(async (viewerId, targetId) => {
-      const takesPart = (id: string): Prisma.EjecucionWhereInput => ({
-        OR: [
-          { intentos: { some: { alumnoId: id } } },
-          { seguimientoId: id },
-          { grupo: { titularId: id } },
-          { protocolo: { slots: { some: { sinodalId: id } } } },
-          {
-            protocolo: {
-              directores: { some: { OR: [{ profesorId: id }, { externoId: id }] } },
-            },
-          },
-        ],
-      });
-      const shared = await this.prisma.ejecucion.findFirst({
-        where: { AND: [takesPart(viewerId), takesPart(targetId)] },
-        select: { id: true },
-      });
-      return !!shared;
-    });
     const urlOf = (e: { data: Record<string, unknown> }) => `/canal/${String(e.data.ejecucionId)}`;
     const titleOf = async (itemId: unknown) =>
       (await this.prisma.canalItem.findUnique({ where: { id: String(itemId) } }))?.title ?? "";
@@ -256,6 +235,7 @@ export class CanalService {
       canAssign: canAssign(roles),
       open: view.open,
       chatId: inChat ? await this.ensureChat(row, viewer.userId) : null,
+      participants: participantsOf(view),
       items: items.map((i) => toItem(i, view)),
     };
   }
@@ -972,8 +952,16 @@ export class CanalService {
     const everyone = this.access.participants(row);
     const users = await this.prisma.user.findMany({
       where: { id: { in: [...everyone.keys()] } },
-      select: { id: true, ...personSelect },
+      select: { id: true, avatarId: true, ...personSelect },
     });
+    // A photo is sent only where the viewer may see the profile (so it never 404s in the page).
+    const me = await this.prisma.user.findUnique({ where: { id: userId }, select: { type: true } });
+    const avatars = new Map<string, string>();
+    for (const u of users) {
+      if (u.avatarId && me && (await this.profiles.canView({ userId, type: me.type }, u.id))) {
+        avatars.set(u.id, u.avatarId);
+      }
+    }
     const names = new Map(users.map((u) => [u.id, person(u.id, u)]));
     const day = today ?? (await this.clock.today());
     return {
@@ -982,6 +970,7 @@ export class CanalService {
       row,
       open: isOpen(row, day),
       today: day,
+      avatars,
       team: new Map(
         row.intentos.flatMap((i) =>
           names.has(i.alumnoId) ? [[i.alumnoId, names.get(i.alumnoId)!] as const] : [],
@@ -996,13 +985,12 @@ export class CanalService {
   }
 
   private async commentOf(id: string, userId: string) {
-    return toCommentView(
-      await this.prisma.canalComentario.findUniqueOrThrow({
-        where: { id },
-        include: { author: { select: personSelect } },
-      }),
-      userId,
-    );
+    const comment = await this.prisma.canalComentario.findUniqueOrThrow({
+      where: { id },
+      include: { author: { select: personSelect }, item: { select: { ejecucionId: true } } },
+    });
+    const row = (await this.access.load(comment.item.ejecucionId))!;
+    return toCommentView(comment, await this.viewOf(row, this.access.rolesOf(row, userId), userId));
   }
 
   /**

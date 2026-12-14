@@ -22,35 +22,49 @@ const audience = computed(() =>
 </script>
 
 <template>
-  <article>
-    <a v-if="aviso.image" :href="`${apiBase}/archivos/${aviso.image.original.id}`">
+  <article class="aviso-post" :data-pinned="aviso.pinned ? '' : undefined">
+    <header class="aviso-head">
+      <UiAvatar :name="fullName(aviso.author)" :size="40" />
+      <div class="aviso-meta">
+        <PersonLink :person="aviso.author" class="aviso-author" />
+        <small>
+          <time :datetime="aviso.createdAt">{{ formatDateTime(aviso.createdAt) }}</time>
+          <template v-if="aviso.editedAt"> · {{ $t("avisos.edited") }}</template>
+        </small>
+      </div>
+      <div v-if="aviso.pinned || (staff && aviso.expired)" class="aviso-markers">
+        <UiStatusBadge v-if="aviso.pinned" tone="info" :label="$t('avisos.pinned')" />
+        <UiStatusBadge v-if="staff && aviso.expired" tone="neutral" :label="$t('avisos.expired')" />
+      </div>
+    </header>
+    <a
+      v-if="aviso.image"
+      :href="`${apiBase}/archivos/${aviso.image.original.id}`"
+      class="aviso-image"
+    >
       <img
         :src="`${apiBase}/archivos/${aviso.image.feed.id}`"
         :alt="$t('avisos.imageAlt', { title: aviso.title })"
         loading="lazy"
       />
     </a>
-    <component :is="`h${level}`">
-      <NuxtLink v-if="link" :to="`/avisos/${aviso.id}`">{{ aviso.title }}</NuxtLink>
-      <template v-else>{{ aviso.title }}</template>
-    </component>
-    <p>
-      <strong v-if="aviso.pinned">{{ $t("avisos.pinned") }}</strong>
-      <strong v-if="staff && aviso.expired">{{ $t("avisos.expired") }}</strong>
-      <small v-if="staff">{{ audience }}</small>
-    </p>
-    <p v-if="aviso.body" class="whitespace-pre-line">{{ aviso.body }}</p>
-    <ul v-if="aviso.archivos.length">
-      <li v-for="a in aviso.archivos" :key="a.id">
-        <a :href="`${apiBase}/archivos/${a.id}`">{{ a.filename }}</a>
-      </li>
-    </ul>
-    <small>
-      <PersonLink :person="aviso.author" /> ·
-      <time :datetime="aviso.createdAt">{{
-        new Date(aviso.createdAt).toLocaleString("es-MX")
-      }}</time>
-      <template v-if="aviso.editedAt"> · {{ $t("avisos.edited") }}</template>
-    </small>
+    <div class="aviso-content">
+      <component :is="`h${level}`" class="aviso-title">
+        <NuxtLink v-if="link" :to="`/avisos/${aviso.id}`">{{ aviso.title }}</NuxtLink>
+        <template v-else>{{ aviso.title }}</template>
+      </component>
+      <p v-if="staff" class="aviso-audience">
+        <UiIcon name="eye" />
+        <small>{{ audience }}</small>
+      </p>
+      <p v-if="aviso.body" class="aviso-body whitespace-pre-line">{{ aviso.body }}</p>
+      <ul v-if="aviso.archivos.length" class="aviso-files">
+        <li v-for="a in aviso.archivos" :key="a.id">
+          <a :href="`${apiBase}/archivos/${a.id}`"
+            ><UiIcon name="file-text" /><span>{{ a.filename }}</span></a
+          >
+        </li>
+      </ul>
+    </div>
   </article>
 </template>

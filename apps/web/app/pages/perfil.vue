@@ -7,7 +7,8 @@ definePageMeta({ types: ["alumno", "profesor", "personal_catt", "director_extern
 const api = useApi();
 const apiBase = useRuntimeConfig().public.apiBase;
 const { pending, message, fieldErrors, run } = useSubmit();
-const saved = ref("");
+const toast = useToast();
+const { t } = useI18n();
 
 const { data: profile, refresh } = await useAsyncData("my-profile", () => api<Profile>("/profile"));
 
@@ -33,10 +34,9 @@ watchEffect(() => {
 });
 
 async function save(fn: () => Promise<unknown>) {
-  saved.value = "";
   const res = await run(fn);
   if (res !== undefined) {
-    saved.value = "ok";
+    toast.success(t("profile.saved"));
     await refresh();
   }
 }
@@ -73,113 +73,256 @@ const clearAvatar = () =>
 
 <template>
   <PageSection :title="$t('profile.title')">
-    <p v-if="message" role="alert">{{ message }}</p>
-    <p v-else-if="saved" role="status">{{ $t("profile.saved") }}</p>
+    <div aria-live="polite">
+      <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
+    </div>
     <template v-if="profile">
-      <p>
-        {{ $t(`profile.types.${profile.type}`) }}
-        <template v-if="profile.username"> · {{ profile.username }}</template>
-        <template v-if="profile.numeroBoleta"> · {{ profile.numeroBoleta }}</template>
+      <p class="profile-summary">
+        <UiStatusBadge tone="neutral" :label="$t(`profile.types.${profile.type}`)" />
+        <span v-if="profile.username">{{ profile.username }}</span>
+        <span v-if="profile.numeroBoleta">{{ profile.numeroBoleta }}</span>
       </p>
 
-      <h2>{{ $t("profile.avatar") }}</h2>
-      <img
-        v-if="profile.avatar"
-        :src="`${apiBase}/archivos/${profile.avatar.id}`"
-        :alt="$t('profile.avatar')"
-        width="96"
-        height="96"
-      />
-      <FormField v-slot="{ id }" :label="$t('profile.avatarHint')">
-        <input :id="id" type="file" accept="image/png,image/jpeg,image/webp" @change="setAvatar" />
-      </FormField>
-      <button v-if="profile.avatar" type="button" :disabled="pending" @click="clearAvatar">
-        {{ $t("profile.removeAvatar") }}
-      </button>
-
-      <h2>{{ $t("profile.names") }}</h2>
-      <p v-if="!profile.canEditName">{{ $t("profile.nameLocked") }}</p>
-      <form @submit.prevent="saveNames">
-        <FormField v-slot="{ id }" :label="$t('protocolo.name')" :errors="fieldErrors.name">
-          <input :id="id" v-model="names.name" :disabled="!profile.canEditName" required />
-        </FormField>
-        <FormField v-slot="{ id }" :label="$t('protocolo.lastName')" :errors="fieldErrors.lastName">
-          <input :id="id" v-model="names.lastName" :disabled="!profile.canEditName" required />
-        </FormField>
-        <FormField v-slot="{ id }" :label="$t('protocolo.secondLastName')">
-          <input :id="id" v-model="names.secondLastName" :disabled="!profile.canEditName" />
-        </FormField>
-        <button v-if="profile.canEditName" type="submit" :disabled="pending">
-          {{ $t("common.save") }}
-        </button>
-      </form>
-
-      <h2>{{ $t("profile.emails") }}</h2>
-      <form @submit.prevent="saveList('emails', emails)">
-        <fieldset v-for="(e, i) in emails" :key="e.id ?? i">
-          <input v-model="e.email" type="email" :aria-label="$t('protocolo.email')" required />
-          <input v-model="e.label" :aria-label="$t('profile.label')" required />
-          <input
-            type="radio"
-            name="email-primary"
-            :checked="e.isPrimary"
-            :aria-label="$t('profile.primary')"
-            @change="setPrimary(emails, i)"
+      <section class="panel" aria-labelledby="perfil-foto">
+        <h2 id="perfil-foto">{{ $t("profile.avatar") }}</h2>
+        <div class="profile-avatar">
+          <img
+            v-if="profile.avatar"
+            :src="`${apiBase}/archivos/${profile.avatar.id}`"
+            alt=""
+            width="96"
+            height="96"
           />
-          <span>{{ $t("profile.primary") }}</span>
-          <input v-model="e.isPublic" type="checkbox" :aria-label="$t('profile.public')" />
-          <span>{{ $t("profile.public") }}</span>
-          <button type="button" @click="emails.splice(i, 1)">{{ $t("common.delete") }}</button>
-        </fieldset>
-        <button
-          type="button"
-          @click="emails.push({ email: '', label: '', isPrimary: !emails.length, isPublic: false })"
-        >
-          {{ $t("profile.add") }}
-        </button>
-        <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
-      </form>
+          <UiAvatar v-else :name="fullName(profile)" :size="96" />
+          <div class="profile-avatar-actions">
+            <FormField v-slot="{ id, a11y }" :label="$t('profile.avatarHint')">
+              <input
+                :id="id"
+                v-bind="a11y"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                @change="setAvatar"
+              />
+            </FormField>
+            <button
+              v-if="profile.avatar"
+              type="button"
+              data-variant="tertiary"
+              :disabled="pending"
+              :aria-busy="pending || undefined"
+              @click="clearAvatar"
+            >
+              {{ $t("profile.removeAvatar") }}
+            </button>
+          </div>
+        </div>
+      </section>
 
-      <h2>{{ $t("profile.phones") }}</h2>
-      <form @submit.prevent="saveList('phones', phones)">
-        <fieldset v-for="(e, i) in phones" :key="e.id ?? i">
-          <input v-model="e.phone" type="tel" :aria-label="$t('protocolo.phone')" required />
-          <input v-model="e.label" :aria-label="$t('profile.label')" required />
-          <input
-            type="radio"
-            name="phone-primary"
-            :checked="e.isPrimary"
-            :aria-label="$t('profile.primary')"
-            @change="setPrimary(phones, i)"
-          />
-          <span>{{ $t("profile.primary") }}</span>
-          <input v-model="e.isPublic" type="checkbox" :aria-label="$t('profile.public')" />
-          <span>{{ $t("profile.public") }}</span>
-          <button type="button" @click="phones.splice(i, 1)">{{ $t("common.delete") }}</button>
-        </fieldset>
-        <button
-          type="button"
-          @click="phones.push({ phone: '', label: '', isPrimary: !phones.length, isPublic: false })"
-        >
-          {{ $t("profile.add") }}
-        </button>
-        <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
-      </form>
+      <section class="panel" aria-labelledby="perfil-nombre">
+        <h2 id="perfil-nombre">{{ $t("profile.names") }}</h2>
+        <UiAlert v-if="!profile.canEditName" tone="info">{{ $t("profile.nameLocked") }}</UiAlert>
+        <form @submit.prevent="saveNames">
+          <div class="form-grid">
+            <FormField
+              v-slot="{ id, a11y }"
+              :label="$t('protocolo.name')"
+              :errors="fieldErrors.name"
+            >
+              <input
+                :id="id"
+                v-bind="a11y"
+                v-model="names.name"
+                :disabled="!profile.canEditName"
+                required
+              />
+            </FormField>
+            <FormField
+              v-slot="{ id, a11y }"
+              :label="$t('protocolo.lastName')"
+              :errors="fieldErrors.lastName"
+            >
+              <input
+                :id="id"
+                v-bind="a11y"
+                v-model="names.lastName"
+                :disabled="!profile.canEditName"
+                required
+              />
+            </FormField>
+            <FormField v-slot="{ id, a11y }" :label="$t('protocolo.secondLastName')">
+              <input
+                :id="id"
+                v-bind="a11y"
+                v-model="names.secondLastName"
+                :disabled="!profile.canEditName"
+              />
+            </FormField>
+          </div>
+          <button
+            v-if="profile.canEditName"
+            type="submit"
+            :disabled="pending"
+            :aria-busy="pending || undefined"
+          >
+            {{ $t("common.save") }}
+          </button>
+        </form>
+      </section>
 
-      <h2>{{ $t("profile.socials") }}</h2>
-      <form @submit.prevent="saveList('socials', socials)">
-        <fieldset v-for="(e, i) in socials" :key="e.id ?? i">
-          <input v-model="e.url" type="url" :aria-label="$t('profile.url')" required />
-          <input v-model="e.label" :aria-label="$t('profile.label')" required />
-          <input v-model="e.isPublic" type="checkbox" :aria-label="$t('profile.public')" />
-          <span>{{ $t("profile.public") }}</span>
-          <button type="button" @click="socials.splice(i, 1)">{{ $t("common.delete") }}</button>
-        </fieldset>
-        <button type="button" @click="socials.push({ url: '', label: '', isPublic: false })">
-          {{ $t("profile.add") }}
-        </button>
-        <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
-      </form>
+      <section class="panel" aria-labelledby="perfil-correos">
+        <h2 id="perfil-correos">{{ $t("profile.emails") }}</h2>
+        <p>{{ $t("profile.publicHint") }}</p>
+        <form @submit.prevent="saveList('emails', emails)">
+          <fieldset v-for="(e, i) in emails" :key="e.id ?? i" class="contact-row">
+            <legend>{{ $t("protocolo.email") }} {{ i + 1 }}</legend>
+            <div class="form-grid">
+              <FormField v-slot="{ id, a11y }" :label="$t('protocolo.email')">
+                <input
+                  :id="id"
+                  v-bind="a11y"
+                  v-model="e.email"
+                  type="email"
+                  autocomplete="email"
+                  required
+                />
+              </FormField>
+              <FormField v-slot="{ id, a11y }" :label="$t('profile.label')">
+                <input :id="id" v-bind="a11y" v-model="e.label" required />
+              </FormField>
+            </div>
+            <div class="contact-row-options">
+              <label class="check">
+                <input
+                  type="radio"
+                  name="email-primary"
+                  :checked="e.isPrimary"
+                  @change="setPrimary(emails, i)"
+                />
+                <span>{{ $t("profile.primary") }}</span>
+              </label>
+              <label class="check">
+                <input v-model="e.isPublic" type="checkbox" />
+                <span>{{ $t("profile.public") }}</span>
+              </label>
+              <button type="button" data-variant="danger-quiet" @click="emails.splice(i, 1)">
+                {{ $t("common.delete") }}
+                <span class="sr-only">{{ $t("protocolo.email") }} {{ i + 1 }}</span>
+              </button>
+            </div>
+          </fieldset>
+          <div class="form-actions">
+            <button
+              type="button"
+              @click="
+                emails.push({ email: '', label: '', isPrimary: !emails.length, isPublic: true })
+              "
+            >
+              {{ $t("profile.add") }}
+            </button>
+            <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+              {{ $t("common.save") }}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="perfil-telefonos">
+        <h2 id="perfil-telefonos">{{ $t("profile.phones") }}</h2>
+        <form @submit.prevent="saveList('phones', phones)">
+          <fieldset v-for="(e, i) in phones" :key="e.id ?? i" class="contact-row">
+            <legend>{{ $t("protocolo.phone") }} {{ i + 1 }}</legend>
+            <div class="form-grid">
+              <FormField v-slot="{ id, a11y }" :label="$t('protocolo.phone')">
+                <input
+                  :id="id"
+                  v-bind="a11y"
+                  v-model="e.phone"
+                  type="tel"
+                  autocomplete="tel"
+                  required
+                />
+              </FormField>
+              <FormField v-slot="{ id, a11y }" :label="$t('profile.label')">
+                <input :id="id" v-bind="a11y" v-model="e.label" required />
+              </FormField>
+            </div>
+            <div class="contact-row-options">
+              <label class="check">
+                <input
+                  type="radio"
+                  name="phone-primary"
+                  :checked="e.isPrimary"
+                  @change="setPrimary(phones, i)"
+                />
+                <span>{{ $t("profile.primary") }}</span>
+              </label>
+              <label class="check">
+                <input v-model="e.isPublic" type="checkbox" />
+                <span>{{ $t("profile.public") }}</span>
+              </label>
+              <button type="button" data-variant="danger-quiet" @click="phones.splice(i, 1)">
+                {{ $t("common.delete") }}
+                <span class="sr-only">{{ $t("protocolo.phone") }} {{ i + 1 }}</span>
+              </button>
+            </div>
+          </fieldset>
+          <div class="form-actions">
+            <button
+              type="button"
+              @click="
+                phones.push({ phone: '', label: '', isPrimary: !phones.length, isPublic: true })
+              "
+            >
+              {{ $t("profile.add") }}
+            </button>
+            <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+              {{ $t("common.save") }}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="perfil-enlaces">
+        <h2 id="perfil-enlaces">{{ $t("profile.socials") }}</h2>
+        <form @submit.prevent="saveList('socials', socials)">
+          <fieldset v-for="(e, i) in socials" :key="e.id ?? i" class="contact-row">
+            <legend>{{ $t("profile.url") }} {{ i + 1 }}</legend>
+            <div class="form-grid">
+              <FormField v-slot="{ id, a11y }" :label="$t('profile.url')">
+                <input
+                  :id="id"
+                  v-bind="a11y"
+                  v-model="e.url"
+                  type="url"
+                  autocomplete="url"
+                  required
+                />
+              </FormField>
+              <FormField v-slot="{ id, a11y }" :label="$t('profile.label')">
+                <input :id="id" v-bind="a11y" v-model="e.label" required />
+              </FormField>
+            </div>
+            <div class="contact-row-options">
+              <label class="check">
+                <input v-model="e.isPublic" type="checkbox" />
+                <span>{{ $t("profile.public") }}</span>
+              </label>
+              <button type="button" data-variant="danger-quiet" @click="socials.splice(i, 1)">
+                {{ $t("common.delete") }}
+                <span class="sr-only">{{ $t("profile.url") }} {{ i + 1 }}</span>
+              </button>
+            </div>
+          </fieldset>
+          <div class="form-actions">
+            <button type="button" @click="socials.push({ url: '', label: '', isPublic: true })">
+              {{ $t("profile.add") }}
+            </button>
+            <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+              {{ $t("common.save") }}
+            </button>
+          </div>
+        </form>
+      </section>
     </template>
   </PageSection>
 </template>

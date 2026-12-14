@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ access: "guest" });
+definePageMeta({ access: "guest", layout: "auth", authWide: true });
 
 const api = useApi();
 const { pending, message, fieldErrors, run } = useSubmit();
@@ -33,40 +33,59 @@ async function submit() {
     </div>
     <form v-else @submit.prevent="submit">
       <FormField
-        v-slot="{ id }"
+        v-slot="{ id, a11y }"
         :label="$t('register.boleta')"
         :hint="$t('register.boletaHint')"
         :errors="fieldErrors.numeroBoleta"
       >
-        <input :id="id" v-model="form.numeroBoleta" inputmode="numeric" maxlength="10" required />
+        <input
+          :id="id"
+          v-bind="a11y"
+          v-model="form.numeroBoleta"
+          inputmode="numeric"
+          maxlength="10"
+          required
+        />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('person.name')" :errors="fieldErrors.name">
-        <input :id="id" v-model="form.name" autocomplete="given-name" required />
-      </FormField>
-      <FormField v-slot="{ id }" :label="$t('person.lastName')" :errors="fieldErrors.lastName">
-        <input :id="id" v-model="form.lastName" autocomplete="family-name" required />
+      <FormField v-slot="{ id, a11y }" :label="$t('person.name')" :errors="fieldErrors.name">
+        <input :id="id" v-bind="a11y" v-model="form.name" autocomplete="given-name" required />
       </FormField>
       <FormField
-        v-slot="{ id }"
+        v-slot="{ id, a11y }"
+        :label="$t('person.lastName')"
+        :errors="fieldErrors.lastName"
+      >
+        <input :id="id" v-bind="a11y" v-model="form.lastName" autocomplete="family-name" required />
+      </FormField>
+      <FormField
+        v-slot="{ id, a11y }"
         :label="$t('person.secondLastName')"
         :errors="fieldErrors.secondLastName"
       >
-        <input :id="id" v-model="form.secondLastName" />
+        <input :id="id" v-bind="a11y" v-model="form.secondLastName" />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('person.email')" :errors="fieldErrors.email">
-        <input :id="id" v-model="form.email" type="email" autocomplete="email" required />
+      <FormField v-slot="{ id, a11y }" :label="$t('person.email')" :errors="fieldErrors.email">
+        <input
+          :id="id"
+          v-bind="a11y"
+          v-model="form.email"
+          type="email"
+          autocomplete="email"
+          required
+        />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('person.phone')" :errors="fieldErrors.phone">
-        <input :id="id" v-model="form.phone" type="tel" autocomplete="tel" required />
+      <FormField v-slot="{ id, a11y }" :label="$t('person.phone')" :errors="fieldErrors.phone">
+        <input :id="id" v-bind="a11y" v-model="form.phone" type="tel" autocomplete="tel" required />
       </FormField>
       <FormField
-        v-slot="{ id }"
+        v-slot="{ id, a11y }"
         :label="$t('register.password')"
         :hint="$t('password.hint')"
         :errors="fieldErrors.password"
       >
         <input
           :id="id"
+          v-bind="a11y"
           v-model="form.password"
           type="password"
           autocomplete="new-password"
@@ -74,7 +93,7 @@ async function submit() {
         />
       </FormField>
       <AltchaField ref="altcha" v-model="captcha" />
-      <p v-if="message" role="alert">{{ message }}</p>
+      <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
       <button type="submit" :disabled="pending || !captcha">{{ $t("register.submit") }}</button>
     </form>
   </PageSection>

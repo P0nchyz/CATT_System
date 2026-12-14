@@ -10,7 +10,9 @@ import {
   Post,
   Put,
   Query,
+  UseInterceptors,
 } from "@nestjs/common";
+import { PersonPhotosInterceptor } from "../profile/index.js";
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
   alumnoListQuerySchema,
@@ -55,6 +57,7 @@ const http = <T>(fn: () => Promise<T>) => protocoloAsHttp(() => asHttp(fn));
 /** Groups and the placement of protocolos in them. personal_CATT only. */
 @ApiTags("grupos")
 @Roles("PERSONAL_CATT")
+@UseInterceptors(PersonPhotosInterceptor)
 @Controller("admin")
 export class AdminGruposController {
   constructor(

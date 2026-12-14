@@ -56,12 +56,26 @@ async function mark() {
       {{ $t("canal.invited") }}:
       {{ meeting.invitedRoles.map((r) => $t(`canal.roles.${r}`)).join(", ") }}
     </p>
-    <p v-if="message" role="alert">{{ message }}</p>
+    <UiAlert v-if="message" tone="danger">{{ message }}</UiAlert>
 
     <p v-if="meeting.canRsvp">
       {{ $t("canal.willAttend") }}:
-      <button type="button" :disabled="pending" @click="rsvp(true)">{{ $t("common.yes") }}</button>
-      <button type="button" :disabled="pending" @click="rsvp(false)">{{ $t("common.no") }}</button>
+      <button
+        type="button"
+        :disabled="pending"
+        :aria-busy="pending || undefined"
+        @click="rsvp(true)"
+      >
+        {{ $t("common.yes") }}
+      </button>
+      <button
+        type="button"
+        :disabled="pending"
+        :aria-busy="pending || undefined"
+        @click="rsvp(false)"
+      >
+        {{ $t("common.no") }}
+      </button>
       <template v-if="!item.mine && meeting.attendance[0]">
         ·
         {{
@@ -85,7 +99,9 @@ async function mark() {
           {{ $t(`canal.roles.${r}`) }}
         </label>
       </fieldset>
-      <button type="submit" :disabled="pending">{{ $t("common.save") }}</button>
+      <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+        {{ $t("common.save") }}
+      </button>
     </form>
 
     <template v-if="meeting.attendance.length">
@@ -105,7 +121,9 @@ async function mark() {
             </select>
           </label>
         </p>
-        <button type="submit" :disabled="pending">{{ $t("canal.saveAttendance") }}</button>
+        <button type="submit" :disabled="pending" :aria-busy="pending || undefined">
+          {{ $t("canal.saveAttendance") }}
+        </button>
       </form>
       <ul v-else>
         <li v-for="a in meeting.attendance" :key="a.person.userId">

@@ -45,9 +45,10 @@ function useFound() {
 <template>
   <fieldset>
     <legend>{{ props.label }}</legend>
-    <FormField v-slot="{ id }" :label="$t('protocolo.directorKind')">
+    <FormField v-slot="{ id, a11y }" :label="$t('protocolo.directorKind')">
       <select
         :id="id"
+        v-bind="a11y"
         :value="slot.kind"
         @change="setKind(($event.target as HTMLSelectElement).value as DirectorSlot['kind'])"
       >
@@ -58,8 +59,12 @@ function useFound() {
       </select>
     </FormField>
 
-    <FormField v-if="slot.kind === 'profesor'" v-slot="{ id }" :label="$t('protocolo.profesor')">
-      <select :id="id" v-model="slot.userId">
+    <FormField
+      v-if="slot.kind === 'profesor'"
+      v-slot="{ id, a11y }"
+      :label="$t('protocolo.profesor')"
+    >
+      <select :id="id" v-bind="a11y" v-model="slot.userId">
         <option value="">—</option>
         <option
           v-for="p in props.profesores"
@@ -72,8 +77,12 @@ function useFound() {
       </select>
     </FormField>
 
-    <FormField v-if="slot.kind === 'externo'" v-slot="{ id }" :label="$t('protocolo.externo')">
-      <select :id="id" v-model="slot.userId">
+    <FormField
+      v-if="slot.kind === 'externo'"
+      v-slot="{ id, a11y }"
+      :label="$t('protocolo.externo')"
+    >
+      <select :id="id" v-bind="a11y" v-model="slot.userId">
         <option value="">—</option>
         <option
           v-for="e in props.externos"
@@ -88,10 +97,10 @@ function useFound() {
 
     <template v-if="slot.kind === 'solicitud'">
       <p>{{ $t("protocolo.requestHint") }}</p>
-      <FormField v-slot="{ id }" :label="$t('protocolo.cedula')">
-        <input :id="id" v-model="slot.req.cedula" inputmode="numeric" maxlength="8" />
+      <FormField v-slot="{ id, a11y }" :label="$t('protocolo.cedula')">
+        <input :id="id" v-bind="a11y" v-model="slot.req.cedula" inputmode="numeric" maxlength="8" />
       </FormField>
-      <button type="button" :disabled="pending" @click="lookup">
+      <button type="button" :disabled="pending" :aria-busy="pending || undefined" @click="lookup">
         {{ $t("protocolo.lookup") }}
       </button>
       <template v-if="searched">
@@ -101,33 +110,35 @@ function useFound() {
           <button type="button" @click="useFound">{{ $t("protocolo.useThis") }}</button>
         </p>
       </template>
-      <FormField v-slot="{ id }" :label="$t('protocolo.name')">
-        <input :id="id" v-model="slot.req.name" maxlength="100" />
+      <FormField v-slot="{ id, a11y }" :label="$t('protocolo.name')">
+        <input :id="id" v-bind="a11y" v-model="slot.req.name" maxlength="100" />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('protocolo.lastName')">
-        <input :id="id" v-model="slot.req.lastName" maxlength="100" />
+      <FormField v-slot="{ id, a11y }" :label="$t('protocolo.lastName')">
+        <input :id="id" v-bind="a11y" v-model="slot.req.lastName" maxlength="100" />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('protocolo.secondLastName')">
-        <input :id="id" v-model="slot.req.secondLastName" maxlength="100" />
+      <FormField v-slot="{ id, a11y }" :label="$t('protocolo.secondLastName')">
+        <input :id="id" v-bind="a11y" v-model="slot.req.secondLastName" maxlength="100" />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('protocolo.email')">
-        <input :id="id" v-model="slot.req.email" type="email" />
+      <FormField v-slot="{ id, a11y }" :label="$t('protocolo.email')">
+        <input :id="id" v-bind="a11y" v-model="slot.req.email" type="email" />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('protocolo.phone')">
-        <input :id="id" v-model="slot.req.phone" type="tel" />
+      <FormField v-slot="{ id, a11y }" :label="$t('protocolo.phone')">
+        <input :id="id" v-bind="a11y" v-model="slot.req.phone" type="tel" />
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('protocolo.cv')">
+      <FormField v-slot="{ id, a11y }" :label="$t('protocolo.cv')">
         <input
           :id="id"
+          v-bind="a11y"
           type="file"
           accept="application/pdf"
           @change="pickFile($event, slot.req.cv)"
         />
         <small v-if="slot.req.cv.filename">{{ slot.req.cv.filename }}</small>
       </FormField>
-      <FormField v-slot="{ id }" :label="$t('protocolo.cedulaFile')">
+      <FormField v-slot="{ id, a11y }" :label="$t('protocolo.cedulaFile')">
         <input
           :id="id"
+          v-bind="a11y"
           type="file"
           accept="application/pdf"
           @change="pickFile($event, slot.req.cedulaFile)"
