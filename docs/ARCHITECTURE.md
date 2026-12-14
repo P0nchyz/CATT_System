@@ -25,37 +25,37 @@ the 25 contract files (index and roles), and the Nuxt pages (one page read, othe
 
 ### 2.1 Backend (`apps/backend`)
 
-| Area | Convention | Evidence |
-| --- | --- | --- |
-| Layout | `src/domain/<module>` (business) and `src/shared/<module>` (cross-cutting); each folder exposes a public `index.ts` | `apps/backend/src/domain/protocolo/index.ts`, `apps/backend/src/shared/audit/index.ts` |
-| Layering | domain -> shared -> infra; shared never imports domain; outsiders import a module only through its `index.ts` | `packages/config/eslint/node.mjs:8-17` |
-| Module shape | `*.module.ts`, `*.controller.ts` (thin), `*.service.ts` (rules + Prisma), `*.errors.ts`; large domains split services by sub-flow | `apps/backend/src/domain/protocolo/` |
-| Validation | Zod schemas from `@CATT_System/contracts`, called manually (`schema.parse(query)`) in controllers; there is no global `ValidationPipe` | `apps/backend/src/domain/protocolo/protocolos.controller.ts:97` |
-| Errors | Domain `*Error` classes mapped to `ApiHttpException`; one global filter emits RFC 7807-style `application/problem+json` | `apps/backend/src/shared/http/all-exceptions.filter.ts` |
-| Authz | Default-deny global `AuthGuard`; `@Public()`, `@AllowRestricted()`, `@Roles(...)`, `@CurrentUser()`; finer rules inside services | `apps/backend/src/shared/security/auth.decorators.ts`, `apps/backend/src/domain/auth/auth.guard.ts` |
-| Transactions | Writes lock the row, run in one transaction, record an audit entry in the same transaction | `apps/backend/src/domain/protocolo/protocolo.service.ts:677-732` |
-| Events | Services emit `DomainEvents` after commit via `events.transaction` / `queue`; listeners (websocket, notifications) are decoupled | `apps/backend/src/shared/events/domain-events.ts` |
-| Extension by registration | Domains register notification rules, file-access rules, profile-visibility rules and scanners in their constructors | `apps/backend/src/domain/notification/notification.registry.ts`, `apps/backend/src/shared/scheduler/scheduler.service.ts` |
-| Time | Business "today" comes only from `ClockService` (demo-movable); security timers use real time | `apps/backend/src/shared/clock/clock.service.ts` |
-| Naming | Domain vocabulary in Spanish (`protocolo`, `sinodal`, `academia`, `canal`), infrastructure and code in English; DB `snake_case` via `@map` | `apps/backend/prisma/schema.prisma` |
-| Config | One Zod env schema, validated at boot | `apps/backend/src/config/env.schema.ts` |
-| Tests | Unit `*.spec.ts` beside code; integration `test/*.e2e-spec.ts` against real Postgres and S3, serial | `apps/backend/vitest.e2e.config.ts` |
-| Style | Prettier, EditorConfig, ESM (`.js` import suffixes), strict TypeScript 6 | `.prettierrc`, `packages/config/tsconfig/` |
+| Area                      | Convention                                                                                                                                 | Evidence                                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Layout                    | `src/domain/<module>` (business) and `src/shared/<module>` (cross-cutting); each folder exposes a public `index.ts`                        | `apps/backend/src/domain/protocolo/index.ts`, `apps/backend/src/shared/audit/index.ts`                                    |
+| Layering                  | domain -> shared -> infra; shared never imports domain; outsiders import a module only through its `index.ts`                              | `packages/config/eslint/node.mjs:8-17`                                                                                    |
+| Module shape              | `*.module.ts`, `*.controller.ts` (thin), `*.service.ts` (rules + Prisma), `*.errors.ts`; large domains split services by sub-flow          | `apps/backend/src/domain/protocolo/`                                                                                      |
+| Validation                | Zod schemas from `@CATT_System/contracts`, called manually (`schema.parse(query)`) in controllers; there is no global `ValidationPipe`     | `apps/backend/src/domain/protocolo/protocolos.controller.ts:97`                                                           |
+| Errors                    | Domain `*Error` classes mapped to `ApiHttpException`; one global filter emits RFC 7807-style `application/problem+json`                    | `apps/backend/src/shared/http/all-exceptions.filter.ts`                                                                   |
+| Authz                     | Default-deny global `AuthGuard`; `@Public()`, `@AllowRestricted()`, `@Roles(...)`, `@CurrentUser()`; finer rules inside services           | `apps/backend/src/shared/security/auth.decorators.ts`, `apps/backend/src/domain/auth/auth.guard.ts`                       |
+| Transactions              | Writes lock the row, run in one transaction, record an audit entry in the same transaction                                                 | `apps/backend/src/domain/protocolo/protocolo.service.ts:677-732`                                                          |
+| Events                    | Services emit `DomainEvents` after commit via `events.transaction` / `queue`; listeners (websocket, notifications) are decoupled           | `apps/backend/src/shared/events/domain-events.ts`                                                                         |
+| Extension by registration | Domains register notification rules, file-access rules, profile-visibility rules and scanners in their constructors                        | `apps/backend/src/domain/notification/notification.registry.ts`, `apps/backend/src/shared/scheduler/scheduler.service.ts` |
+| Time                      | Business "today" comes only from `ClockService` (demo-movable); security timers use real time                                              | `apps/backend/src/shared/clock/clock.service.ts`                                                                          |
+| Naming                    | Domain vocabulary in Spanish (`protocolo`, `sinodal`, `academia`, `canal`), infrastructure and code in English; DB `snake_case` via `@map` | `apps/backend/prisma/schema.prisma`                                                                                       |
+| Config                    | One Zod env schema, validated at boot                                                                                                      | `apps/backend/src/config/env.schema.ts`                                                                                   |
+| Tests                     | Unit `*.spec.ts` beside code; integration `test/*.e2e-spec.ts` against real Postgres and S3, serial                                        | `apps/backend/vitest.e2e.config.ts`                                                                                       |
+| Style                     | Prettier, EditorConfig, ESM (`.js` import suffixes), strict TypeScript 6                                                                   | `.prettierrc`, `packages/config/tsconfig/`                                                                                |
 
 ### 2.2 Frontend (`apps/web`)
 
-| Area | Convention | Evidence |
-| --- | --- | --- |
-| Structure | Nuxt 4 `app/` directory: file-based `pages/`, one `layouts/default.vue`, `components/`, `composables/`, `utils/` | `apps/web/app/` |
-| Route access | Declared per page via `definePageMeta({ access, types })`; one global middleware enforces it | `apps/web/app/middleware/auth.global.ts`, `apps/web/app/composables/useAuth.ts:3-13` |
-| API access | Single typed client `useApi()` over `$fetch`; the framework-free core is in `utils/api-client.ts` (unit tested) | `apps/web/app/composables/useApi.ts`, `apps/web/app/utils/api-client.ts` |
-| Data fetching | `useAsyncData` per page, then manual `refresh()` after each mutation | `apps/web/app/pages/protocolo.vue:15-25` |
-| State | `useState` for session, CSRF token and clock. Pinia is registered but no store is defined (grep for `defineStore` finds none) | `apps/web/nuxt.config.ts:10`, `apps/web/app/composables/useAuth.ts:30` |
-| Live updates | One websocket per tab; `useLive(topics, reload)` debounces reloads and waits while the user types | `apps/web/app/composables/useRealtime.ts`, `apps/web/app/composables/useLive.ts` |
-| UI | Tailwind CSS 4, plain semantic HTML, no component library | `apps/web/package.json`, `apps/web/app/assets/css/main.css` |
-| i18n | `@nuxtjs/i18n`, Spanish only | `apps/web/nuxt.config.ts:16-20`, `apps/web/i18n/locales/es.json` |
-| Forms | `useSubmit()` returns `pending`, `error`, `fieldErrors` | `apps/web/app/composables/useSubmit.ts` |
-| Tests | Only the API-client and error utilities are tested | `apps/web/app/utils/api-client.spec.ts`, `apps/web/app/utils/api-error.spec.ts` |
+| Area          | Convention                                                                                                                    | Evidence                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Structure     | Nuxt 4 `app/` directory: file-based `pages/`, one `layouts/default.vue`, `components/`, `composables/`, `utils/`              | `apps/web/app/`                                                                      |
+| Route access  | Declared per page via `definePageMeta({ access, types })`; one global middleware enforces it                                  | `apps/web/app/middleware/auth.global.ts`, `apps/web/app/composables/useAuth.ts:3-13` |
+| API access    | Single typed client `useApi()` over `$fetch`; the framework-free core is in `utils/api-client.ts` (unit tested)               | `apps/web/app/composables/useApi.ts`, `apps/web/app/utils/api-client.ts`             |
+| Data fetching | `useAsyncData` per page, then manual `refresh()` after each mutation                                                          | `apps/web/app/pages/protocolo.vue:15-25`                                             |
+| State         | `useState` for session, CSRF token and clock. Pinia is registered but no store is defined (grep for `defineStore` finds none) | `apps/web/nuxt.config.ts:10`, `apps/web/app/composables/useAuth.ts:30`               |
+| Live updates  | One websocket per tab; `useLive(topics, reload)` debounces reloads and waits while the user types                             | `apps/web/app/composables/useRealtime.ts`, `apps/web/app/composables/useLive.ts`     |
+| UI            | Tailwind CSS 4, plain semantic HTML, no component library                                                                     | `apps/web/package.json`, `apps/web/app/assets/css/main.css`                          |
+| i18n          | `@nuxtjs/i18n`, Spanish only                                                                                                  | `apps/web/nuxt.config.ts:16-20`, `apps/web/i18n/locales/es.json`                     |
+| Forms         | `useSubmit()` returns `pending`, `error`, `fieldErrors`                                                                       | `apps/web/app/composables/useSubmit.ts`                                              |
+| Tests         | Only the API-client and error utilities are tested                                                                            | `apps/web/app/utils/api-client.spec.ts`, `apps/web/app/utils/api-error.spec.ts`      |
 
 ### 2.3 Shared (`packages/`)
 
@@ -76,16 +76,16 @@ business rules, Postgres and the object store. A separate worker process sends b
 
 Communication styles:
 
-| From -> To | How |
-| --- | --- |
-| Browser -> Nuxt | HTTP, server-rendered pages |
-| Browser / Nuxt -> API | REST JSON under `/api`, session cookie + CSRF header |
-| API -> Browser | Websocket pushes of whitelisted events (`apps/backend/src/shared/realtime/realtime.gateway.ts`) |
-| API -> Postgres | Prisma with `@prisma/adapter-pg`; raw `pg` pool for sessions and pg-boss |
-| API -> Worker | pg-boss queue `notification.push` (`apps/backend/src/shared/event-bus/queues.ts`) |
-| Worker -> Browser | Web Push (VAPID) via `web-push`; `apps/web/public/sw.js` displays it |
-| API -> S3 | AWS SDK (`apps/backend/src/shared/storage/storage.service.ts`) |
-| Inside the API | In-process `DomainEvents` pub/sub |
+| From -> To            | How                                                                                             |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| Browser -> Nuxt       | HTTP, server-rendered pages                                                                     |
+| Browser / Nuxt -> API | REST JSON under `/api`, session cookie + CSRF header                                            |
+| API -> Browser        | Websocket pushes of whitelisted events (`apps/backend/src/shared/realtime/realtime.gateway.ts`) |
+| API -> Postgres       | Prisma with `@prisma/adapter-pg`; raw `pg` pool for sessions and pg-boss                        |
+| API -> Worker         | pg-boss queue `notification.push` (`apps/backend/src/shared/event-bus/queues.ts`)               |
+| Worker -> Browser     | Web Push (VAPID) via `web-push`; `apps/web/public/sw.js` displays it                            |
+| API -> S3             | AWS SDK (`apps/backend/src/shared/storage/storage.service.ts`)                                  |
+| Inside the API        | In-process `DomainEvents` pub/sub                                                               |
 
 ## 4. Architecture diagrams
 
@@ -297,33 +297,33 @@ supported; the `worker` may scale (`docs/deployment.md`).
 
 ## 5. Component catalog
 
-| Component | Responsibility | Tech | Key files | Depends on | Used by |
-| --- | --- | --- | --- | --- | --- |
-| `apps/web` | SSR UI for all roles | Nuxt 4, Vue 3.5, Tailwind 4, i18n | `app/pages/`, `app/composables/`, `nuxt.config.ts` | contracts, API | browsers |
-| `apps/backend` (api) | REST API, websocket, scanners | NestJS 12, Prisma 7, Zod | `src/main.ts`, `src/app.module.ts` | Postgres, S3, contracts | web |
-| `apps/backend` (worker) | Sends Web Push jobs | NestJS context, pg-boss | `src/worker.ts`, `src/worker.module.ts` | Postgres | api (via queue) |
-| `apps/backend` (CLI, seed) | Admin CLI and dev seed | Nest standalone | `src/cli.ts`, `src/seed.ts` | Postgres | operators |
-| `packages/contracts` | Zod schemas and constants shared by both apps | Zod 4, tsc | `src/index.ts` | none | web, backend |
-| `packages/config` | Shared tsconfig and ESLint presets | | `eslint/node.mjs`, `eslint/vue.mjs` | | all workspaces |
-| `infra/caddy` | Single-origin reverse proxy | Caddy | `Caddyfile` | | compose |
+| Component                  | Responsibility                                | Tech                              | Key files                                          | Depends on              | Used by         |
+| -------------------------- | --------------------------------------------- | --------------------------------- | -------------------------------------------------- | ----------------------- | --------------- |
+| `apps/web`                 | SSR UI for all roles                          | Nuxt 4, Vue 3.5, Tailwind 4, i18n | `app/pages/`, `app/composables/`, `nuxt.config.ts` | contracts, API          | browsers        |
+| `apps/backend` (api)       | REST API, websocket, scanners                 | NestJS 12, Prisma 7, Zod          | `src/main.ts`, `src/app.module.ts`                 | Postgres, S3, contracts | web             |
+| `apps/backend` (worker)    | Sends Web Push jobs                           | NestJS context, pg-boss           | `src/worker.ts`, `src/worker.module.ts`            | Postgres                | api (via queue) |
+| `apps/backend` (CLI, seed) | Admin CLI and dev seed                        | Nest standalone                   | `src/cli.ts`, `src/seed.ts`                        | Postgres                | operators       |
+| `packages/contracts`       | Zod schemas and constants shared by both apps | Zod 4, tsc                        | `src/index.ts`                                     | none                    | web, backend    |
+| `packages/config`          | Shared tsconfig and ESLint presets            |                                   | `eslint/node.mjs`, `eslint/vue.mjs`                |                         | all workspaces  |
+| `infra/caddy`              | Single-origin reverse proxy                   | Caddy                             | `Caddyfile`                                        |                         | compose         |
 
 Backend domain modules (`apps/backend/src/domain/`):
 
-| Module | Responsibility | Key files |
-| --- | --- | --- |
-| `auth` | Login, logout, sessions, throttling, captcha, change password/username | `auth.service.ts`, `auth.guard.ts`, `login-throttle.service.ts`, `altcha.service.ts` |
-| `identity` | Users, accounts, invitations, passwords | `identity.service.ts`, `invitation.service.ts`, `password.service.ts` |
-| `registration`, `admin` | Student registration, staff review of accounts, professor admin | `registration.controller.ts`, `admin/registrations.controller.ts` |
-| `academia` | Departments, membership, jefe | `academia.service.ts` |
-| `calendar` | Periods, events (registration window, holidays) | `calendar.service.ts` |
-| `profile` | Contact data and visibility between users | `profile.service.ts` |
-| `archivo` | Upload (magic-byte checks), authorized download | `archivo.service.ts`, `archivos.controller.ts` |
-| `propuesta` | Professor proposals and student inquiries | `propuesta.service.ts` |
-| `protocolo` | Draft, directores, format check, sinodales, evaluation, dictamen | `protocolo.service.ts`, `protocolo.review.service.ts`, `protocolo.sinodal.service.ts`, `protocolo.evaluacion.service.ts`, `protocolo.scanners.ts` |
-| `seguimiento` | Groups, placement, executions, final grade | `grupo.service.ts`, `ejecucion.service.ts`, `resultado.service.ts` |
-| `canal` | Per-execution channel: announcements, assignments, meetings, grading | `canal.service.ts`, `canal.access.ts`, `canal.scanners.ts` |
-| `messaging` | Conversations and messages | `messaging.service.ts` |
-| `notification` | Rule registry, inbox, push subscriptions, push worker | `notification.service.ts`, `notification.registry.ts`, `push.worker.ts` |
+| Module                  | Responsibility                                                         | Key files                                                                                                                                         |
+| ----------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`                  | Login, logout, sessions, throttling, captcha, change password/username | `auth.service.ts`, `auth.guard.ts`, `login-throttle.service.ts`, `altcha.service.ts`                                                              |
+| `identity`              | Users, accounts, invitations, passwords                                | `identity.service.ts`, `invitation.service.ts`, `password.service.ts`                                                                             |
+| `registration`, `admin` | Student registration, staff review of accounts, professor admin        | `registration.controller.ts`, `admin/registrations.controller.ts`                                                                                 |
+| `academia`              | Departments, membership, jefe                                          | `academia.service.ts`                                                                                                                             |
+| `calendar`              | Periods, events (registration window, holidays)                        | `calendar.service.ts`                                                                                                                             |
+| `profile`               | Contact data and visibility between users                              | `profile.service.ts`                                                                                                                              |
+| `archivo`               | Upload (magic-byte checks), authorized download                        | `archivo.service.ts`, `archivos.controller.ts`                                                                                                    |
+| `propuesta`             | Professor proposals and student inquiries                              | `propuesta.service.ts`                                                                                                                            |
+| `protocolo`             | Draft, directores, format check, sinodales, evaluation, dictamen       | `protocolo.service.ts`, `protocolo.review.service.ts`, `protocolo.sinodal.service.ts`, `protocolo.evaluacion.service.ts`, `protocolo.scanners.ts` |
+| `seguimiento`           | Groups, placement, executions, final grade                             | `grupo.service.ts`, `ejecucion.service.ts`, `resultado.service.ts`                                                                                |
+| `canal`                 | Per-execution channel: announcements, assignments, meetings, grading   | `canal.service.ts`, `canal.access.ts`, `canal.scanners.ts`                                                                                        |
+| `messaging`             | Conversations and messages                                             | `messaging.service.ts`                                                                                                                            |
+| `notification`          | Rule registry, inbox, push subscriptions, push worker                  | `notification.service.ts`, `notification.registry.ts`, `push.worker.ts`                                                                           |
 
 Shared modules (`apps/backend/src/shared/`): `audit` (hash-chained log), `clock`, `event-bus` (pg-boss), `events`,
 `health`, `http` (filter, request id), `logging` (pino), `realtime` (ws), `scheduler`, `security` (session, CSRF, decorators),
@@ -362,30 +362,30 @@ No CD stage exists; deployment is manual (`docs/deployment.md`, currently untrac
 
 ## 7. Pros and cons
 
-| Aspect | Strengths | Weaknesses |
-| --- | --- | --- |
-| Maintainability | Lint-enforced module boundaries (`packages/config/eslint/node.mjs`); uniform controller/service/errors shape; design docs per phase (`docs/*-design.md`) | Large services (`protocolo.service.ts` 1,188 lines; domain code totals ~13k lines); design docs are partly stale (e.g. `docs/protocolo-design.md` says "no code written") |
-| Scalability | Stateless HTTP; worker scalable; jobs in Postgres | Single `api` replica only: websocket registry and scanners are process-local (`docs/deployment.md`, `realtime.gateway.ts`); Postgres carries data, sessions and queue |
-| Security | Default-deny auth, CSRF, strict cookies, helmet, Altcha, lockout, magic-byte upload checks, hash-chained audit log, env validated at boot (`env.schema.ts`) | Login is the only rate-limited endpoint (no general throttler found); dev fallback secrets exist outside production (`session.runtime.ts:9`, `csrf.provider.ts`); compose ships dev credentials |
-| Testability | 21 e2e specs on real Postgres/S3 (`apps/backend/test/`); injectable clock; pure helpers unit-tested | Web has 2 spec files; no component, page or contract tests; e2e requires Docker services |
-| Coupling | Registries and events invert dependencies; contracts give end-to-end types | Domain services reach into many modules (e.g. `ProtocoloService` constructor has 8 dependencies); contracts must be built before anything compiles (CI orders this explicitly) |
-| Reliability | Events emitted after commit; scanners idempotent; pg-boss retries and dead-letter for push | `DomainEvents` is in-memory: a crash between commit and emit loses `data.changed` and notification creation (**Inferred** from `domain-events.ts`; no outbox) |
-| Technical debt | Clear migration history (22 migrations) | `socket.io-client` in `apps/web/package.json` and `SocketIOAttachment` in `schema.prisma:29` have no usages (transport is `ws`); Pinia registered but unused; `session.runtime.ts` comment says "shared by replicas" while websockets are not |
+| Aspect          | Strengths                                                                                                                                                   | Weaknesses                                                                                                                                                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Maintainability | Lint-enforced module boundaries (`packages/config/eslint/node.mjs`); uniform controller/service/errors shape; design docs per phase (`docs/*-design.md`)    | Large services (`protocolo.service.ts` 1,188 lines; domain code totals ~13k lines); design docs are partly stale (e.g. `docs/protocolo-design.md` says "no code written")                                                                     |
+| Scalability     | Stateless HTTP; worker scalable; jobs in Postgres                                                                                                           | Single `api` replica only: websocket registry and scanners are process-local (`docs/deployment.md`, `realtime.gateway.ts`); Postgres carries data, sessions and queue                                                                         |
+| Security        | Default-deny auth, CSRF, strict cookies, helmet, Altcha, lockout, magic-byte upload checks, hash-chained audit log, env validated at boot (`env.schema.ts`) | Login is the only rate-limited endpoint (no general throttler found); dev fallback secrets exist outside production (`session.runtime.ts:9`, `csrf.provider.ts`); compose ships dev credentials                                               |
+| Testability     | 21 e2e specs on real Postgres/S3 (`apps/backend/test/`); injectable clock; pure helpers unit-tested                                                         | Web has 2 spec files; no component, page or contract tests; e2e requires Docker services                                                                                                                                                      |
+| Coupling        | Registries and events invert dependencies; contracts give end-to-end types                                                                                  | Domain services reach into many modules (e.g. `ProtocoloService` constructor has 8 dependencies); contracts must be built before anything compiles (CI orders this explicitly)                                                                |
+| Reliability     | Events emitted after commit; scanners idempotent; pg-boss retries and dead-letter for push                                                                  | `DomainEvents` is in-memory: a crash between commit and emit loses `data.changed` and notification creation (**Inferred** from `domain-events.ts`; no outbox)                                                                                 |
+| Technical debt  | Clear migration history (22 migrations)                                                                                                                     | `socket.io-client` in `apps/web/package.json` and `SocketIOAttachment` in `schema.prisma:29` have no usages (transport is `ws`); Pinia registered but unused; `session.runtime.ts` comment says "shared by replicas" while websockets are not |
 
 ## 8. Risks and recommendations
 
-| Priority | Item | Rationale |
-| --- | --- | --- |
-| High | Add a transactional outbox (or at least persist notifications inside the originating transaction) | In-memory events can be lost on crash or deploy; users miss notifications and live refresh |
-| High | Remove dev-secret fallbacks when `NODE_ENV` is unset or when running behind a public host; make compose secrets non-default in a deploy template | Predictable session and CSRF secrets if the env is misconfigured |
-| High | Add a general rate limiter (per IP/user) for write and search endpoints | Only login is throttled; uploads (10 MiB) and search endpoints are exposed to authenticated abuse |
-| Medium | Decide the multi-instance story: move websocket presence and scanner execution to Postgres (LISTEN/NOTIFY, queue) or document the limit as permanent | Blocks horizontal scaling and zero-downtime deploys |
-| Medium | Add web tests (page-level with Vitest + Vue Test Utils, a few Playwright flows for alumno and personal) | Large pages (e.g. `pages/protocolo.vue`) are untested |
-| Medium | Add a CD job or a documented release procedure; track `docs/deployment.md` | Pipeline stops at "docker build" |
-| Medium | Split `ProtocoloService` and extract view-model builders | Size and the 8-dependency constructor |
-| Low | Delete `socket.io-client`, `SocketIOAttachment` and the unused Pinia module (or add stores) | Dead weight |
-| Low | Update design docs to "as built" and archive proposals | Stale status lines mislead new contributors |
-| Low | Consider a second locale or remove i18n indirection if Spanish stays the only language | Cost without benefit today |
+| Priority | Item                                                                                                                                                 | Rationale                                                                                         |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| High     | Add a transactional outbox (or at least persist notifications inside the originating transaction)                                                    | In-memory events can be lost on crash or deploy; users miss notifications and live refresh        |
+| High     | Remove dev-secret fallbacks when `NODE_ENV` is unset or when running behind a public host; make compose secrets non-default in a deploy template     | Predictable session and CSRF secrets if the env is misconfigured                                  |
+| High     | Add a general rate limiter (per IP/user) for write and search endpoints                                                                              | Only login is throttled; uploads (10 MiB) and search endpoints are exposed to authenticated abuse |
+| Medium   | Decide the multi-instance story: move websocket presence and scanner execution to Postgres (LISTEN/NOTIFY, queue) or document the limit as permanent | Blocks horizontal scaling and zero-downtime deploys                                               |
+| Medium   | Add web tests (page-level with Vitest + Vue Test Utils, a few Playwright flows for alumno and personal)                                              | Large pages (e.g. `pages/protocolo.vue`) are untested                                             |
+| Medium   | Add a CD job or a documented release procedure; track `docs/deployment.md`                                                                           | Pipeline stops at "docker build"                                                                  |
+| Medium   | Split `ProtocoloService` and extract view-model builders                                                                                             | Size and the 8-dependency constructor                                                             |
+| Low      | Delete `socket.io-client`, `SocketIOAttachment` and the unused Pinia module (or add stores)                                                          | Dead weight                                                                                       |
+| Low      | Update design docs to "as built" and archive proposals                                                                                               | Stale status lines mislead new contributors                                                       |
+| Low      | Consider a second locale or remove i18n indirection if Spanish stays the only language                                                               | Cost without benefit today                                                                        |
 
 ## 9. Open questions
 

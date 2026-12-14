@@ -256,7 +256,7 @@
       "director_conflict": "Esa persona es sinodal, titular o profesor de seguimiento de este protocolo.",
       "periodo_not_found": "El periodo no existe.",
       "protocolo_not_found": "El protocolo no existe.",
-      "code_taken": "Ya existe un grupo con ese código.",
+      "code_taken": "Ya existe un grupo con ese código en el periodo.",
       "dates_invalid": "Las fechas deben estar dentro del periodo.",
       "group_not_draft": "El grupo ya está publicado.",
       "group_locked": "Con protocolos asignados o publicado, no se puede cambiar el tipo, el periodo ni el titular.",

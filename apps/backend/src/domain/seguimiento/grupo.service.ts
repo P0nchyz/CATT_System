@@ -333,11 +333,12 @@ export class GrupoService {
     await assertProfesor(tx, v.titularId);
     const taken = await tx.grupo.findFirst({
       where: {
+        periodoId: v.periodoId,
         code: { equals: v.code, mode: "insensitive" },
         ...(ignoreId && { id: { not: ignoreId } }),
       },
     });
-    if (taken) throw fail("code_taken", "Ya existe un grupo con ese código");
+    if (taken) throw fail("code_taken", "Ya existe un grupo con ese código en el periodo");
   }
 
   private record(
@@ -357,8 +358,8 @@ export class GrupoService {
     } catch (error) {
       const e = error as { message?: string; meta?: unknown; cause?: unknown };
       const text = [e?.message, JSON.stringify(e?.meta ?? ""), String(e?.cause ?? "")].join(" ");
-      if (text.includes("grupos_code_lower_key")) {
-        throw fail("code_taken", "Ya existe un grupo con ese código");
+      if (text.includes("grupos_periodo_code_lower_key")) {
+        throw fail("code_taken", "Ya existe un grupo con ese código en el periodo");
       }
       throw error;
     }

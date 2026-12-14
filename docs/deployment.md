@@ -116,7 +116,7 @@ it must forward `/api/ws` as a websocket and set `X-Forwarded-For`.
 
 Migrations only move forward. A failed migration leaves the API stopped: fix it or restore the
 backup. Migrations are plain SQL under `apps/backend/prisma/migrations`; a schema change must come
-with its migration (CI checks that the two agree).
+with its migration (CI checks that the two agree). Hand-written SQL (checks, partial indexes) is listed in `docs/migrations-custom-sql.md`; keep it when the migrations are squashed.
 
 ## 6. Backups
 

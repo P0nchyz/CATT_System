@@ -781,6 +781,32 @@ describe("Canal: publications, visibility, comments, files and chat (e2e)", () =
       );
     });
 
+    it("assignment grades lock outside the group's dates (the form too); final grades stay open", async () => {
+      const s = await scene();
+      const t = (await task(s, s.segui.api)).body;
+      const grades = `${s.base}/items/${t.id}/grades`;
+      const canGrade = async () =>
+        (await s.segui.api.get(s.base)).body.items[0].assignment.canGrade;
+      expect(await canGrade()).toBe(true);
+      // After the group's end date (the stage still runs): no assignment grading, in the view or the server.
+      await s.admin.put("/api/admin/clock", { date: "2026-06-05" });
+      expect(await canGrade()).toBe(false);
+      const late = await s.segui.api.put(grades, { grades: [{ alumnoId: s.a.id, points: 5 }] });
+      expect(late.status).toBe(409);
+      expect(late.body.detail).toBe("channel_closed");
+      // The final grades are not tied to the dates: the titular can still close the stage.
+      const res = await s.segui.api.put(`/api/ejecuciones/${s.ejecucionId}/resultados`, {
+        grades: [{ alumnoId: s.a.id, seguimiento: 2 }],
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.canGradeSeguimiento).toBe(true);
+      // Back inside the dates: open again.
+      await s.admin.put("/api/admin/clock", { date: "2026-03-02" });
+      expect(
+        (await s.segui.api.put(grades, { grades: [{ alumnoId: s.a.id, points: 5 }] })).status,
+      ).toBe(200);
+    });
+
     it("a rubric grade is the sum of its criteria, each within its maximum", async () => {
       const s = await scene();
       const t = (

@@ -143,7 +143,8 @@ export class ProtocoloService {
         include: detailInclude,
       });
       const jefeOf = await this.jefeAcademiaId(viewerId);
-      return rows.some((p) => canSee(p, { userId: viewerId, type: viewer.type }, jefeOf));
+      const memberOf = await this.academiasOf(viewerId);
+      return rows.some((p) => canSee(p, { userId: viewerId, type: viewer.type }, jefeOf, memberOf));
     });
     archivos.registerReader(async (userId, archivoId) => {
       const p = await this.prisma.protocolo.findFirst({
@@ -171,7 +172,7 @@ export class ProtocoloService {
         .find((e) => e.archivoId === archivoId);
       // An evaluation is for the sinodales (once they uploaded theirs) and personal only.
       if (evaluation) return visibleEvaluations(p, viewer).some((e) => e.archivoId === archivoId);
-      return canSee(p, viewer, await this.jefeAcademiaId(userId));
+      return canSee(p, viewer, await this.jefeAcademiaId(userId), await this.academiasOf(userId));
     });
   }
 
@@ -180,7 +181,7 @@ export class ProtocoloService {
   async get(id: string, viewer: Viewer): Promise<ProtocoloDetail> {
     const p = await this.prisma.protocolo.findUnique({ where: { id }, include: detailInclude });
     const jefeOf = await this.jefeAcademiaId(viewer.userId);
-    if (!p || !canSee(p, viewer, jefeOf)) throw notFound();
+    if (!p || !canSee(p, viewer, jefeOf, await this.academiasOf(viewer.userId))) throw notFound();
     const suggestion =
       viewer.type === "PERSONAL_CATT" && p.state === "FORMAT_CHECK"
         ? await this.suggestPublicId(p.periodo?.year)
@@ -195,6 +196,12 @@ export class ProtocoloService {
     return tracksOf(this.prisma, [
       ...new Set(rows.flatMap((p) => p.miembros.map((m) => m.alumnoId))),
     ]);
+  }
+
+  /** The academias this profesor belongs to. */
+  private async academiasOf(userId: string): Promise<Set<string>> {
+    const rows = await this.prisma.academiaMiembro.findMany({ where: { profesorId: userId } });
+    return new Set(rows.map((m) => m.academiaId));
   }
 
   /** The academia this profesor heads, if any. */
@@ -964,8 +971,21 @@ export async function lockProtocolo(tx: Prisma.TransactionClient, id: string) {
 /** Slots become visible to a jefe once personal confirms the academias. */
 const PRE_CONFIRMATION: DbState[] = ["DRAFT", "FORMAT_CHECK", "ACADEMY_APPROVED"];
 
-function canSee(p: ProtocoloRow, viewer: Viewer, jefeOf: string | null) {
+/**
+ * Who may open a protocolo. Besides its people, the members of an academia whose slot is open to
+ * volunteers (the call of the sinodal queue) can read it, to judge whether they are a good fit.
+ */
+function canSee(
+  p: ProtocoloRow,
+  viewer: Viewer,
+  jefeOf: string | null,
+  memberOf: ReadonlySet<string> = new Set(),
+) {
   return (
+    (p.state === "SINODAL_SELECTION" &&
+      p.slots.some(
+        (x) => x.published && !x.sinodalId && !!x.academiaId && memberOf.has(x.academiaId),
+      )) ||
     viewer.type === "PERSONAL_CATT" ||
     p.slots.some((x) => x.sinodalId === viewer.userId) ||
     p.slots.some((x) => x.voluntarios.some((v) => v.profesorId === viewer.userId)) ||

@@ -1145,6 +1145,14 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
         (await (await loggedInById(outsider)).post(slot(p.id, 1, "volunteer"))).body.detail,
       ).toBe("sinodal_invalid");
 
+      // Members of the academia can read the protocolo of an open slot before offering (to judge
+      // whether they fit); outsiders cannot, and neither can members once nothing is open.
+      expect((await a1.get(`/api/protocolos/${p.id}`)).status).toBe(200);
+      expect((await a2.get(`/api/protocolos/${p.id}`)).status).toBe(200);
+      expect((await (await loggedInById(outsider)).get(`/api/protocolos/${p.id}`)).status).toBe(
+        404,
+      );
+
       // Several slots at once; a volunteer sees the whole protocolo.
       expect((await a1.post(slot(p.id, 1, "volunteer"))).status).toBe(204);
       expect((await a1.post(slot(p.id, 2, "volunteer"))).status).toBe(204);
@@ -1158,7 +1166,7 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
       expect(seen.map((v: { userId: string }) => v.userId).sort()).toEqual([m1.id, m2.id].sort());
       expect((await a2.del(slot(p.id, 1, "volunteer"))).status).toBe(204);
       expect((await a2.del(slot(p.id, 1, "volunteer"))).body.detail).toBe("not_volunteer");
-      expect((await a2.get(`/api/protocolos/${p.id}`)).status).toBe(404);
+      expect((await a2.get(`/api/protocolos/${p.id}`)).status).toBe(200); // slot 2 is still open
 
       // Choosing m1 for slot 1 closes it and drops their offer for slot 2 (one slot each).
       expect((await j.post(slot(p.id, 1, "assign"), { profesorId: m1.id })).status).toBe(204);
@@ -1178,6 +1186,8 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
         volunteers: [],
       });
       expect((await a2.post(slot(p.id, 2, "volunteer"))).body.detail).toBe("slot_not_open");
+      // Nothing open any more: the member who did not get a slot no longer sees the protocolo.
+      expect((await a2.get(`/api/protocolos/${p.id}`)).status).toBe(404);
     });
 
     it("volunteers are refused at the limit, and the review starts only with three sinodales", async () => {

@@ -232,6 +232,21 @@ describe("Seguimiento: groups, placement and the track rule (e2e)", () => {
       expect(dup.status).toBe(409);
       expect(dup.body.detail).toBe("code_taken");
 
+      // The same code is fine in another period (and a draft can move there, but not into a clash).
+      const p2 = await periodo(2026, 2, "2026-08-03", "2026-12-18");
+      const later = await admin.post(
+        "/api/admin/grupos",
+        group(p2, titular.id, { startsOn: "2026-08-10", endsOn: "2026-12-01" }),
+      );
+      expect(later.status).toBe(201);
+      expect(later.body.code).toBe("7AM1");
+      const clash = await admin.post(
+        "/api/admin/grupos",
+        group(p2, titular.id, { startsOn: "2026-08-10", endsOn: "2026-12-01", code: "7am1" }),
+      );
+      expect(clash.body.detail).toBe("code_taken");
+      await admin.del(`/api/admin/grupos/${later.body.id}`);
+
       // Dates must lie inside the period; the titular must be an active profesor.
       const outside = await admin.post(
         "/api/admin/grupos",

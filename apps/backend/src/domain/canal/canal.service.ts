@@ -515,12 +515,15 @@ export class CanalService {
   /**
    * The author grades each alumno in whole points: without a rubric up to the assignment's
    * maximum, with one a score per criterion (never above the criterion's). Grades can be corrected
-   * by the author while the stage runs; the alumnos concerned are told when theirs changes.
+   * by the author while the channel is open (the stage runs and today is inside the group's dates);
+   * the alumnos concerned are told when theirs changes.
    */
   async grade(viewer: Viewer, ejecucionId: string, itemId: string, input: GradeRequest) {
     await this.transact(ejecucionId, async (tx) => {
       const { row, roles } = await this.access.resolve(viewer.userId, false, ejecucionId, tx);
-      if (row.state !== "IN_PROGRESS") throw fail("channel_closed", "La etapa ya no está en curso");
+      if (!isOpen(row, await this.clock.today())) {
+        throw fail("channel_closed", "El canal está en modo de solo lectura");
+      }
       await this.ownItem(tx, viewer.userId, roles, ejecucionId, itemId);
       const tarea = await tx.canalTarea.findUnique({
         where: { itemId },

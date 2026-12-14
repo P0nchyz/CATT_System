@@ -137,7 +137,7 @@ function toAssignment(i: ItemRow, v: ViewContext): Assignment | null {
     rubric: i.tarea.criterios.map((c) => ({ id: c.id, title: c.title, maxPoints: c.maxPoints })),
     // Handing in is for the team, while the channel is open and until the work is graded.
     canSubmit: isAlumno && v.open && i.calificaciones.length === 0,
-    canGrade: isAuthor && v.row.state === "IN_PROGRESS",
+    canGrade: isAuthor && v.open,
     submission:
       e && (isAlumno || isAuthor)
         ? {
