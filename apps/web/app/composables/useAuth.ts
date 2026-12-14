@@ -15,8 +15,8 @@ declare module "#app" {
 
 /** Where a logged-in account has to be, if it can't use the app normally yet. */
 export function restrictedPath(user: AuthUser): string | null {
-  if (user.status === "pending_review" || user.status === "denied") return "/status";
-  if (user.mustChangePassword) return "/account/password";
+  if (user.status === "pending_review" || user.status === "denied") return "/estado";
+  if (user.mustChangePassword) return "/cuenta/contrasena";
   return null;
 }
 
@@ -54,7 +54,7 @@ export function useAuth() {
     } finally {
       user.value = null;
     }
-    await navigateTo("/login");
+    await navigateTo("/iniciar-sesion");
   }
 
   return { user, load, login, logout };

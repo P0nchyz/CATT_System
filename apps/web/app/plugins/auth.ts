@@ -3,7 +3,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.hook("api:unauthorized", async () => {
     useState("auth-user").value = null;
     if (import.meta.client && useRoute().meta.access !== "public") {
-      await navigateTo("/login");
+      await navigateTo("/iniciar-sesion");
     }
   });
 });

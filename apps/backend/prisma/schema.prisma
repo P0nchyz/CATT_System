@@ -143,6 +143,7 @@ model User {
   account     Account?
   invitations Invitation[]
   archivos    Archivo[]
+  avisos      Aviso[]
   reviewed    Account[]    @relation("AccountReviewer")
 
   emails  UserEmail[]
@@ -417,6 +418,9 @@ model Archivo {
   canalEntregaAdjunto CanalEntregaArchivo?
   evaluacion          SinodalEvaluacion?
   dictamen            ProtocoloDictamen?
+  avisoImagen         Aviso?                    @relation("AvisoImagen")
+  avisoImagenFeed     Aviso?                    @relation("AvisoImagenFeed")
+  avisoArchivo        AvisoArchivo?
 
   @@index([uploadedById])
   @@map("archivos")
@@ -1204,4 +1208,44 @@ model CanalAsistencia {
 
   @@id([itemId, userId])
   @@map("canal_asistencias")
+}
+
+/// An announcement of personal_CATT. `audience` empty means every role. The image keeps the original
+/// (`imagenId`, served on demand) and a smaller copy for the feed (`imagenFeedId`).
+model Aviso {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  authorId     String     @map("author_id") @db.Uuid
+  title        String
+  body         String     @default("")
+  audience     UserType[]
+  pinned       Boolean    @default(false)
+  /// Last day it is shown to readers (a calendar day, institution time zone); null = no expiry.
+  expiresOn    DateTime?  @map("expires_on") @db.Date
+  imagenId     String?    @unique @map("imagen_id") @db.Uuid
+  imagenFeedId String?    @unique @map("imagen_feed_id") @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Set when the text, audience or files were changed after publishing.
+  editedAt     DateTime?  @map("edited_at") @db.Timestamptz(6)
+
+  author     User           @relation(fields: [authorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  imagen     Archivo?       @relation("AvisoImagen", fields: [imagenId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  imagenFeed Archivo?       @relation("AvisoImagenFeed", fields: [imagenFeedId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  archivos   AvisoArchivo[]
+
+  @@index([pinned, createdAt])
+  @@map("avisos")
+}
+
+/// PDFs attached to an announcement.
+model AvisoArchivo {
+  avisoId   String   @map("aviso_id") @db.Uuid
+  archivoId String   @unique @map("archivo_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  aviso   Aviso   @relation(fields: [avisoId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  archivo Archivo @relation(fields: [archivoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([avisoId, archivoId])
+  @@map("aviso_archivos")
 }

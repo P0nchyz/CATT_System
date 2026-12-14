@@ -1,5 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import sharp from "sharp";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { MAX_ARCHIVO_BYTES, type Archivo, type ArchivoKind } from "@CATT_System/contracts";
 import { PrismaService } from "../../prisma/prisma.service.js";
@@ -122,6 +123,38 @@ export class ArchivoService {
       throw invalid("El archivo debe ser un PDF");
     }
 
+    return this.save(userId, cleanName(file.originalname), contentType, buffer);
+  }
+
+  /**
+   * A smaller WebP copy of an image (at most `width` pixels wide, never enlarged, EXIF rotation
+   * applied), stored as a file of its own. The original is left as it is.
+   */
+  async rendition(userId: string, sourceId: string, width: number): Promise<Archivo> {
+    const source = await this.prisma.archivo.findUnique({ where: { id: sourceId } });
+    if (!source || !source.contentType.startsWith("image/")) {
+      throw invalid("La imagen no es válida");
+    }
+    let buffer: Buffer;
+    try {
+      buffer = await sharp(await this.storage.get(source.key), { limitInputPixels: 50_000_000 })
+        .rotate()
+        .resize({ width, withoutEnlargement: true })
+        .webp({ quality: 80 })
+        .toBuffer();
+    } catch {
+      throw invalid("No se pudo procesar la imagen");
+    }
+    const name = `${source.filename.replace(/\.[^.]*$/, "")}.webp`;
+    return this.save(userId, name, "image/webp", buffer);
+  }
+
+  private async save(
+    userId: string,
+    filename: string,
+    contentType: string,
+    buffer: Buffer,
+  ): Promise<Archivo> {
     const key = `archivos/${randomUUID()}`;
     await this.storage.put(key, buffer, contentType);
     try {
@@ -129,7 +162,7 @@ export class ArchivoService {
         const row = await tx.archivo.create({
           data: {
             key,
-            filename: cleanName(file.originalname),
+            filename: filename,
             contentType,
             size: buffer.length,
             sha256: createHash("sha256").update(buffer).digest("hex"),

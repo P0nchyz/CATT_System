@@ -47,7 +47,7 @@ async function removePeriodo() {
   const count = periodo.value?.events.length ?? 0;
   if (!confirm(t("calendar.confirmDelete", { label: periodo.value?.label, count }))) return;
   await run(() => api(`/admin/periodos/${id}`, { method: "DELETE" }));
-  await navigateTo("/calendar");
+  await navigateTo("/calendario");
 }
 
 // Events
@@ -105,7 +105,7 @@ async function removeEvent(eventId: string) {
       {{ $t("calendar.maxSinodales") }}: {{ periodo.maxSinodalesPorProfesor }}
     </p>
     <p>
-      <NuxtLink to="/calendar">{{ $t("calendar.back") }}</NuxtLink>
+      <NuxtLink to="/calendario">{{ $t("calendar.back") }}</NuxtLink>
     </p>
     <p v-if="message" role="alert">{{ message }}</p>
 

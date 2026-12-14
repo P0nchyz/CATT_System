@@ -1,11 +1,35 @@
 <script setup lang="ts">
 const { user, logout } = useAuth();
 const usable = computed(() => user.value && !restrictedPath(user.value));
-const isStaff = computed(() => user.value?.type === "personal_catt");
 const { clock, refresh: refreshClock } = useClock();
 // Per page load and on login/logout; the clock page refreshes it after changes.
 await callOnce("clock", refreshClock);
 watch(() => user.value?.id, refreshClock);
+
+const route = useRoute();
+const sections = computed(() =>
+  user.value
+    ? buildNavigation({ role: user.value.type, demoClock: !!clock.value?.demoEnabled })
+    : [],
+);
+const account = computed(() => (user.value ? accountItems(user.value.type) : []));
+const here = computed(() => locate(sections.value, account.value, route.path));
+/** The secondary tier: the items of the active section, or the account pages. */
+const secondary = computed(() =>
+  here.value.account ? account.value : (here.value.section?.items ?? []),
+);
+/** The ancestors of a page deeper than its list (the page itself is the heading). */
+const crumbs = computed(() => {
+  const { section, item } = here.value;
+  if (!section || !item || route.path === item.to) return [];
+  return [
+    ...(section.items.length > 1 ? [{ to: landing(section), label: section.label }] : []),
+    { to: item.to, label: item.label },
+  ];
+});
+
+const active = (to: string) =>
+  here.value.account ? route.path === to : here.value.item?.to === to;
 
 const { unread, refreshCount, onEvent } = useNotifications();
 useRealtime(onEvent, () => !!usable.value);
@@ -21,84 +45,62 @@ onMounted(() => {
 <template>
   <div>
     <header class="border-b border-slate-300">
-      <nav class="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-4 py-3">
+      <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-4 px-4 py-3">
         <NuxtLink to="/" class="font-semibold">{{ $t("app.name") }}</NuxtLink>
-        <ul v-if="usable" class="flex-1">
-          <template v-if="isStaff">
-            <li>
-              <NuxtLink to="/admin/registrations">{{ $t("nav.registrations") }}</NuxtLink>
+        <nav v-if="usable" :aria-label="$t('nav.primary')" class="flex-1">
+          <ul>
+            <li v-for="s in sections" :key="s.id">
+              <NuxtLink
+                :to="landing(s)"
+                :aria-current="here.section?.id === s.id ? 'true' : undefined"
+              >
+                {{ $t(s.label) }}
+              </NuxtLink>
+            </li>
+          </ul>
+        </nav>
+        <span v-else class="flex-1" />
+        <nav v-if="user" :aria-label="$t('nav.utility')">
+          <ul>
+            <li v-if="usable">
+              <NuxtLink to="/notificaciones">
+                {{ $t("nav.notificaciones") }}
+                <span v-if="unread > 0">({{ unread }})</span>
+              </NuxtLink>
+            </li>
+            <li v-if="usable">
+              <NuxtLink to="/perfil" :aria-current="here.account ? 'true' : undefined">
+                {{ $t("nav.cuenta") }} ({{ user.username }})
+              </NuxtLink>
             </li>
             <li>
-              <NuxtLink to="/admin/alumnos">{{ $t("nav.alumnos") }}</NuxtLink>
+              <button type="button" @click="logout()">{{ $t("nav.logout") }}</button>
+            </li>
+          </ul>
+        </nav>
+        <nav v-else :aria-label="$t('nav.utility')">
+          <ul>
+            <li>
+              <NuxtLink to="/iniciar-sesion">{{ $t("nav.login") }}</NuxtLink>
             </li>
             <li>
-              <NuxtLink to="/admin/profesores">{{ $t("nav.profesores") }}</NuxtLink>
+              <NuxtLink to="/registro">{{ $t("nav.register") }}</NuxtLink>
             </li>
-            <li>
-              <NuxtLink to="/admin/grupos">{{ $t("nav.grupos") }}</NuxtLink>
-            </li>
-          </template>
-          <li v-if="user?.type === 'alumno'">
-            <NuxtLink to="/protocolo">{{ $t("nav.protocolo") }}</NuxtLink>
-          </li>
-          <li v-if="user?.type !== 'personal_catt'">
-            <NuxtLink to="/canal">{{ $t("nav.canal") }}</NuxtLink>
-          </li>
-          <li v-if="user?.type !== 'personal_catt'">
-            <NuxtLink to="/agenda">{{ $t("nav.agenda") }}</NuxtLink>
-          </li>
-          <li v-if="user?.type === 'profesor'">
-            <NuxtLink to="/grupos">{{ $t("nav.misGrupos") }}</NuxtLink>
-          </li>
-          <li v-if="user?.type === 'profesor'">
-            <NuxtLink to="/sinodales">{{ $t("nav.sinodales") }}</NuxtLink>
-          </li>
-          <li v-if="user?.type === 'profesor' || user?.type === 'director_externo' || isStaff">
-            <NuxtLink to="/protocolos">{{ $t("nav.protocolos") }}</NuxtLink>
-          </li>
-          <li v-if="user?.type !== 'director_externo'">
-            <NuxtLink to="/propuestas">{{ $t("nav.propuestas") }}</NuxtLink>
-          </li>
-          <li>
-            <NuxtLink to="/mensajes">{{ $t("nav.mensajes") }}</NuxtLink>
-          </li>
-          <li>
-            <NuxtLink to="/notificaciones">
-              {{ $t("nav.notificaciones") }}
-              <span v-if="unread > 0">({{ unread }})</span>
+          </ul>
+        </nav>
+      </div>
+      <nav
+        v-if="usable && secondary.length > 1"
+        :aria-label="$t('nav.secondary')"
+        class="mx-auto max-w-5xl px-4 pb-3"
+      >
+        <ul>
+          <li v-for="i in secondary" :key="i.to">
+            <NuxtLink :to="i.to" :aria-current="active(i.to) ? 'page' : undefined">
+              {{ $t(i.label) }}
             </NuxtLink>
           </li>
-          <li>
-            <NuxtLink to="/academias">{{ $t("nav.academias") }}</NuxtLink>
-          </li>
-          <li>
-            <NuxtLink to="/calendar">{{ $t("nav.calendar") }}</NuxtLink>
-          </li>
-          <li v-if="isStaff && clock?.demoEnabled">
-            <NuxtLink to="/admin/clock">{{ $t("nav.clock") }}</NuxtLink>
-          </li>
-          <li>
-            <NuxtLink to="/profile">{{ $t("nav.profile") }}</NuxtLink>
-          </li>
-          <li>
-            <NuxtLink to="/account/sessions">{{ $t("nav.sessions") }}</NuxtLink>
-          </li>
-          <li v-if="user?.type !== 'alumno'">
-            <NuxtLink to="/account/username">{{ $t("nav.username") }}</NuxtLink>
-          </li>
-          <li>
-            <NuxtLink to="/account/password">{{ $t("nav.password") }}</NuxtLink>
-          </li>
         </ul>
-        <span v-else class="flex-1" />
-        <template v-if="user">
-          <span>{{ user.username }}</span>
-          <button type="button" @click="logout()">{{ $t("nav.logout") }}</button>
-        </template>
-        <template v-else>
-          <NuxtLink to="/login">{{ $t("nav.login") }}</NuxtLink>
-          <NuxtLink to="/register">{{ $t("nav.register") }}</NuxtLink>
-        </template>
       </nav>
     </header>
     <p
@@ -109,6 +111,13 @@ onMounted(() => {
       {{ $t("clock.banner", { date: clock.today }) }}
     </p>
     <main class="mx-auto max-w-5xl px-4 py-8">
+      <nav v-if="usable && crumbs.length" :aria-label="$t('nav.breadcrumb')">
+        <ol>
+          <li v-for="c in crumbs" :key="c.to">
+            <NuxtLink :to="c.to">{{ $t(c.label) }}</NuxtLink>
+          </li>
+        </ol>
+      </nav>
       <slot />
     </main>
   </div>

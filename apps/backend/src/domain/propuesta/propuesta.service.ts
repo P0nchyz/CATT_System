@@ -624,7 +624,7 @@ export class PropuestaService {
         render: async (e) => ({
           title,
           body: await titleOf(e),
-          url: "/consultas",
+          url: "/propuestas/consultas",
           data: { propuestaId: e.data.propuestaId, consultaId: e.data.consultaId },
         }),
       });
@@ -642,7 +642,7 @@ export class PropuestaService {
               ? "Otro equipo desarrolló la propuesta: tu consulta se cerró"
               : "Cerraron tu consulta",
         body: await titleOf(e),
-        url: "/consultas",
+        url: "/propuestas/consultas",
         data: { propuestaId: e.data.propuestaId, consultaId: e.data.consultaId },
       }),
     });

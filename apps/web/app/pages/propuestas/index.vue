@@ -22,10 +22,10 @@ const fullName = (p: { name: string; lastName: string; secondLastName: string | 
       <input v-model="mine" type="checkbox" /> <span>{{ $t("propuesta.onlyMine") }}</span>
     </label>
     <p v-if="isProfesor">
-      <NuxtLink to="/propuestas/new">{{ $t("propuesta.new") }}</NuxtLink>
+      <NuxtLink to="/propuestas/nueva">{{ $t("propuesta.new") }}</NuxtLink>
     </p>
     <p v-if="user?.type === 'alumno'">
-      <NuxtLink to="/consultas">{{ $t("propuesta.myConsultas") }}</NuxtLink>
+      <NuxtLink to="/propuestas/consultas">{{ $t("propuesta.myConsultas") }}</NuxtLink>
     </p>
     <p v-if="!data?.items.length">{{ $t("propuesta.none") }}</p>
     <ul v-else>

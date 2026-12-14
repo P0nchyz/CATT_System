@@ -21,6 +21,24 @@ export default defineNuxtConfig({
     apiInternalBase: "http://localhost:3000",
     public: { apiBase: "/api" },
   },
+  routeRules: {
+    // Moved under Propuestas; old notification links still point here.
+    "/consultas": { redirect: { to: "/propuestas/consultas", statusCode: 308 } },
+    // Spanish route names; the old addresses (bookmarks, stored links) still work.
+    "/login": { redirect: { to: "/iniciar-sesion", statusCode: 308 } },
+    "/register": { redirect: { to: "/registro", statusCode: 308 } },
+    "/invitation": { redirect: { to: "/invitacion", statusCode: 308 } },
+    "/status": { redirect: { to: "/estado", statusCode: 308 } },
+    "/profile": { redirect: { to: "/perfil", statusCode: 308 } },
+    "/calendar": { redirect: { to: "/calendario", statusCode: 308 } },
+    "/calendar/**": { redirect: { to: "/calendario/**", statusCode: 308 } },
+    "/account/password": { redirect: { to: "/cuenta/contrasena", statusCode: 308 } },
+    "/account/username": { redirect: { to: "/cuenta/usuario", statusCode: 308 } },
+    "/account/sessions": { redirect: { to: "/cuenta/sesiones", statusCode: 308 } },
+    "/admin/registrations": { redirect: { to: "/admin/solicitudes", statusCode: 308 } },
+    "/admin/clock": { redirect: { to: "/admin/reloj", statusCode: 308 } },
+    "/propuestas/new": { redirect: { to: "/propuestas/nueva", statusCode: 308 } },
+  },
   nitro: {
     devProxy: {
       "/api": {

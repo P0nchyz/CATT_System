@@ -147,7 +147,7 @@ describe("Notifications (e2e)", () => {
     await accept(s);
     await until(async () => (await rows(s.ana.id)).some((n) => n.type === "inquiry.accepted"));
     const mine = (await s.ana.api.get("/api/notifications")).body.items;
-    expect(mine[0]).toMatchObject({ title: "Aceptaron tu consulta", url: "/consultas" });
+    expect(mine[0]).toMatchObject({ title: "Aceptaron tu consulta", url: "/propuestas/consultas" });
   });
 
   it("reading: one, all, only your own; unread filter and paging", async () => {

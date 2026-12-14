@@ -816,7 +816,7 @@ describe("Protocolos: drafts, members, directores, submit (e2e)", () => {
 
       const approved = await staff.post(`/api/protocolos/${id}/externos/2/approve`);
       expect(approved.status).toBe(201);
-      expect(approved.body.link).toContain("/invitation#");
+      expect(approved.body.link).toContain("/invitacion#");
       const after = (await staff.get(`/api/protocolos/${id}`)).body;
       expect(after.directores[1]).toMatchObject({ type: "externo", name: "Rosa", solicitud: null });
       const user = await prisma.user.findUniqueOrThrow({

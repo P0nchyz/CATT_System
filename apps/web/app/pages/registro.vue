@@ -29,7 +29,7 @@ async function submit() {
   <PageSection :title="$t('register.title')">
     <div v-if="done">
       <p>{{ $t("register.done") }}</p>
-      <NuxtLink to="/login">{{ $t("register.toLogin") }}</NuxtLink>
+      <NuxtLink to="/iniciar-sesion">{{ $t("register.toLogin") }}</NuxtLink>
     </div>
     <form v-else @submit.prevent="submit">
       <FormField

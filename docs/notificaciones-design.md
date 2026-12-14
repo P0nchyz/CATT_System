@@ -209,7 +209,9 @@ Each step ends with tests, a minimal frontend, a seed update and docs, as before
   reader, so the link fits them (students `/protocolo`, others `/protocolos/:id`, profesores `/sinodales` for
   sinodal and jefe events).
 - **Propuesta.** New `inquiry.closed` (reason `closed`, `archived` or `implemented`).
-- **Identity.** `alumno.registered` tells personal (`/admin/registrations`). Approval and denial are not notified.
+- **Identity.** `alumno.registered` tells personal (`/admin/solicitudes`). Approval and denial are not notified.
+- **Aviso.** `aviso.published` (only when personal ticks "notify"; editing never re-notifies) goes to the post's
+  audience, never the author; link `/avisos/:id`. See `avisos-design.md`.
 - **Calendar:** nothing, see below.
 - Differences from the catalog in section 4, on purpose:
   - Students and directores are **not** told who the sinodales are (the protocolo view hides it from them), so

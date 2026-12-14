@@ -3,6 +3,12 @@ import type { CurrentPeriodo } from "@CATT_System/contracts";
 
 const api = useApi();
 const { user } = useAuth();
+const { clock } = useClock();
+const sections = computed(() =>
+  user.value
+    ? buildNavigation({ role: user.value.type, demoClock: !!clock.value?.demoEnabled })
+    : [],
+);
 const { data: current } = await useAsyncData("home-current", () =>
   api<CurrentPeriodo>("/periodos/current"),
 );
@@ -17,21 +23,19 @@ const { data: current } = await useAsyncData("home-current", () =>
         $t("calendar.startsOn", { date: current.next.startsOn })
       }})
     </p>
-    <ul>
-      <li>
-        <NuxtLink to="/calendar">{{ $t("nav.calendar") }}</NuxtLink>
-      </li>
-      <li>
-        <NuxtLink to="/academias">{{ $t("nav.academias") }}</NuxtLink>
-      </li>
-    </ul>
-    <ul v-if="user?.type === 'personal_catt'">
-      <li>
-        <NuxtLink to="/admin/registrations">{{ $t("nav.registrations") }}</NuxtLink>
-      </li>
-      <li>
-        <NuxtLink to="/admin/profesores">{{ $t("nav.profesores") }}</NuxtLink>
-      </li>
-    </ul>
+    <PersonalOverview v-if="user?.type === 'personal_catt'" />
+    <AvisosLatest />
+    <nav
+      v-for="s in sections.filter((x) => x.id !== 'home')"
+      :key="s.id"
+      :aria-labelledby="`home-${s.id}`"
+    >
+      <h2 :id="`home-${s.id}`">{{ $t(s.label) }}</h2>
+      <ul>
+        <li v-for="i in s.items" :key="i.to">
+          <NuxtLink :to="i.to">{{ $t(i.label) }}</NuxtLink>
+        </li>
+      </ul>
+    </nav>
   </PageSection>
 </template>

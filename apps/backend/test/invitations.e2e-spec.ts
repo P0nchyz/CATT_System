@@ -88,7 +88,7 @@ describe("Invitations and reset links (e2e)", () => {
       const admin = await asAdmin();
       const res = await admin.post("/api/admin/profesores", { name: "Luis", lastName: "Gómez" });
       expect(res.status).toBe(201);
-      expect(res.body.link).toBe(`/invitation#${res.body.token}`);
+      expect(res.body.link).toBe(`/invitacion#${res.body.token}`);
       expect(res.body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(Date.parse(res.body.expiresAt) - Date.now()).toBeGreaterThan(6.9 * 24 * 3600_000);
 

@@ -267,7 +267,7 @@ export async function runSeed(deps: SeedDeps) {
     out(`  ${type.padEnd(20)} ${username.padEnd(14)} ${who}`);
   }
   out("");
-  out(`Invitación pendiente (Hugo Cano, sin cuenta): /invitation#${link.token}`);
+  out(`Invitación pendiente (Hugo Cano, sin cuenta): /invitacion#${link.token}`);
   out(`Periodos: ${periods.map(([y, t]) => `${y}/${t}`).join(", ")}`);
-  return { accounts: accounts.length, link: `/invitation#${link.token}` };
+  return { accounts: accounts.length, link: `/invitacion#${link.token}` };
 }

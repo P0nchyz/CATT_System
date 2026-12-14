@@ -63,7 +63,7 @@ export class IdentityService {
         return {
           title: "Hay una solicitud de registro por revisar",
           body: u ? fullName(u) : "Un alumno",
-          url: "/admin/registrations",
+          url: "/admin/solicitudes",
           data: { userId: e.data.userId },
         };
       },

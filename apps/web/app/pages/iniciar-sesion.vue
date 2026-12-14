@@ -41,7 +41,7 @@ async function submit() {
       </button>
     </form>
     <p>
-      <NuxtLink to="/register">{{ $t("login.toRegister") }}</NuxtLink>
+      <NuxtLink to="/registro">{{ $t("login.toRegister") }}</NuxtLink>
     </p>
   </PageSection>
 </template>

@@ -20,13 +20,13 @@
     "profesores": "Profesores",
     "academias": "Academias",
     "sessions": "Sesiones",
-    "username": "Usuario",
+    "username": "Nombre de usuario",
     "password": "Contraseña",
     "calendar": "Calendario",
     "clock": "Reloj de demo",
     "protocolo": "Mi protocolo",
     "protocolos": "Protocolos que dirijo",
-    "sinodales": "Sinodales",
+    "sinodales": "Evaluaciones",
     "profile": "Mi perfil",
     "propuestas": "Propuestas",
     "mensajes": "Mensajes",
@@ -35,11 +35,37 @@
     "misGrupos": "Mis grupos",
     "canal": "Mis canales",
     "agenda": "Mi agenda",
-    "alumnos": "Alumnos"
+    "alumnos": "Alumnos",
+    "todosProtocolos": "Todos los protocolos",
+    "consultas": "Mis consultas",
+    "cuenta": "Mi cuenta",
+    "primary": "Navegación principal",
+    "secondary": "Navegación de la sección",
+    "utility": "Cuenta y avisos",
+    "breadcrumb": "Ruta de la página",
+    "section": {
+      "home": "Inicio",
+      "protocolos": "Protocolos",
+      "seguimiento": "Seguimiento",
+      "mensajes": "Mensajes",
+      "escuela": "Calendario y academias",
+      "admin": "Administración"
+    },
+    "avisos": "Avisos",
+    "manageAvisos": "Administrar avisos"
   },
   "home": {
     "title": "Sistema de gestión de Trabajos Terminales",
-    "welcome": "Bienvenido, {name}."
+    "welcome": "Bienvenido, {name}.",
+    "pending": {
+      "title": "Pendientes",
+      "none": "No hay nada pendiente.",
+      "applications": "{n} solicitud(es) de alumnos por revisar",
+      "format_check": "{n} protocolo(s) con el formato por revisar",
+      "academy_approved": "{n} protocolo(s) con academias por confirmar",
+      "awaiting_start": "{n} protocolo(s) esperan un grupo",
+      "overdue": "Grupo {code}: terminó el {date} y {n} etapa(s) sin finalizar"
+    }
   },
   "person": {
     "name": "Nombre(s)",
@@ -284,7 +310,8 @@
       "not_in_progress": "La etapa no está en curso.",
       "grades_missing": "Faltan calificaciones de algún alumno.",
       "invalid_transition": "La cuenta no puede pasar a ese estado.",
-      "wrong_user_type": "Esta operación no aplica a ese tipo de usuario."
+      "wrong_user_type": "Esta operación no aplica a ese tipo de usuario.",
+      "not_staff": "Solo el personal administra los avisos."
     }
   },
   "error": {
@@ -800,5 +827,47 @@
     },
     "back": "Volver a la lista",
     "profile": "Ver perfil"
+  },
+  "avisos": {
+    "title": "Avisos",
+    "post": "Aviso",
+    "none": "No hay avisos.",
+    "all": "Ver todos los avisos",
+    "manage": "Administrar avisos",
+    "more": "Ver más",
+    "notFound": "El aviso no existe o ya no está disponible.",
+    "pinned": "Fijado",
+    "expired": "Vencido",
+    "edited": "editado",
+    "everyone": "Para todos",
+    "onlyFor": "Solo para: {roles}",
+    "roles": {
+      "alumno": "Alumnos",
+      "profesor": "Profesores",
+      "director_externo": "Directores externos"
+    },
+    "imageAlt": "Imagen del aviso: {title}",
+    "manageTitle": "Administrar avisos",
+    "new": "Nuevo aviso",
+    "edit": "Editar aviso",
+    "fieldTitle": "Título",
+    "fieldBody": "Texto",
+    "audience": "Quién lo ve",
+    "audienceHint": "Sin marcar, lo ven todos. El personal siempre ve todos los avisos.",
+    "fieldPinned": "Fijar arriba",
+    "fieldExpires": "Última fecha en que se muestra",
+    "expiresHint": "Opcional. Después de ese día solo lo ve el personal.",
+    "image": "Imagen",
+    "addImage": "Agregar imagen (PNG, JPEG o WebP)",
+    "replaceImage": "Reemplazar imagen",
+    "removeImage": "Quitar imagen",
+    "files": "Archivos PDF",
+    "addFile": "Agregar PDF",
+    "fieldNotify": "Avisar a los destinatarios (notificación y push)",
+    "state": "Estado",
+    "active": "Activo",
+    "published": "Publicado",
+    "deleteTitle": "Eliminar aviso",
+    "confirmDelete": "¿Eliminar el aviso \"{title}\" y sus archivos? No se puede deshacer."
   }
 }

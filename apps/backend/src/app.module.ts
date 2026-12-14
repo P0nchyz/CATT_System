@@ -9,6 +9,7 @@ import { CalendarModule } from "./domain/calendar/index.js";
 import { CanalModule } from "./domain/canal/index.js";
 import { ArchivoModule } from "./domain/archivo/index.js";
 import { AuthModule } from "./domain/auth/index.js";
+import { AvisoModule } from "./domain/aviso/index.js";
 import { MessagingModule } from "./domain/messaging/index.js";
 import { NotificationModule } from "./domain/notification/index.js";
 import { ProfileModule } from "./domain/profile/index.js";
@@ -48,6 +49,7 @@ import { QueueModule } from "./shared/event-bus/index.js";
     AdminModule,
     AcademiaModule,
     ArchivoModule,
+    AvisoModule,
     CalendarModule,
     CanalModule,
     NotificationModule,

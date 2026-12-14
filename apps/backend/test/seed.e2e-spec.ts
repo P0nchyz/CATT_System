@@ -93,7 +93,7 @@ describe("Seed (e2e)", () => {
     expect(await prisma.notification.count({ where: { type: "alumno.registered" } })).toBe(6);
 
     // A profesor still waiting for an invitation, whose link works.
-    expect(lines.join("\n")).toContain("/invitation#");
+    expect(lines.join("\n")).toContain("/invitacion#");
     await expect(seed()).rejects.toBeInstanceOf(AlreadySeededError);
   });
 

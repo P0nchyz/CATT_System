@@ -28,7 +28,7 @@ async function create() {
   );
   if (!res) return;
   await Promise.all([refreshList(), refreshCurrent()]);
-  await navigateTo(`/calendar/${res.id}`);
+  await navigateTo(`/calendario/${res.id}`);
 }
 </script>
 
@@ -36,14 +36,14 @@ async function create() {
   <PageSection :title="$t('calendar.title')">
     <p v-if="current?.current">
       {{ $t("calendar.current") }}:
-      <NuxtLink :to="`/calendar/${current.current.id}`">{{ current.current.label }}</NuxtLink>
+      <NuxtLink :to="`/calendario/${current.current.id}`">{{ current.current.label }}</NuxtLink>
       ({{ current.current.startsOn }} – {{ current.current.endsOn }})
     </p>
     <template v-else>
       <p>{{ $t("calendar.noCurrent") }}</p>
       <p v-if="current?.next">
         {{ $t("calendar.next") }}:
-        <NuxtLink :to="`/calendar/${current.next.id}`">{{ current.next.label }}</NuxtLink>
+        <NuxtLink :to="`/calendario/${current.next.id}`">{{ current.next.label }}</NuxtLink>
         ({{ $t("calendar.startsOn", { date: current.next.startsOn }) }})
       </p>
     </template>
@@ -62,7 +62,7 @@ async function create() {
       <tbody>
         <tr v-for="p in list.items" :key="p.id">
           <td>
-            <NuxtLink :to="`/calendar/${p.id}`">{{ p.label }}</NuxtLink>
+            <NuxtLink :to="`/calendario/${p.id}`">{{ p.label }}</NuxtLink>
           </td>
           <td>{{ p.startsOn }}</td>
           <td>{{ p.endsOn }}</td>

@@ -5,7 +5,7 @@ export const INVITATION_PURPOSES = ["invite", "password_reset"] as const;
 export type InvitationPurposeName = (typeof INVITATION_PURPOSES)[number];
 
 /** Where the invitee opens the link. The token travels in the fragment, never in the path. */
-export const INVITATION_PAGE_PATH = "/invitation";
+export const INVITATION_PAGE_PATH = "/invitacion";
 
 /** Academia membership is managed by each academia's jefe, never at creation. */
 export const createProfesorRequestSchema = personNameFieldsSchema;
@@ -18,7 +18,7 @@ export const invitationIssuedSchema = z.object({
   userId: z.string(),
   invitationId: z.string(),
   token: z.string(),
-  /** Relative link: prepend the site origin. `/invitation#<token>` */
+  /** Relative link: prepend the site origin. `/invitacion#<token>` */
   link: z.string(),
   expiresAt: z.string(),
 });

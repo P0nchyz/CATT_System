@@ -4,6 +4,7 @@ export * from "./archivos.js";
 export * from "./calendar.js";
 export * from "./canal.js";
 export * from "./auth.js";
+export * from "./avisos.js";
 export * from "./grupos.js";
 export * from "./identity.js";
 export * from "./invitations.js";

@@ -7,7 +7,8 @@ definePageMeta({ types: ["profesor", "director_externo", "personal_catt"] });
 const api = useApi();
 const { user } = useAuth();
 const isStaff = computed(() => user.value?.type === "personal_catt");
-const state = ref("");
+// The home page of personal links here with a state already chosen.
+const state = ref(typeof useRoute().query.state === "string" ? String(useRoute().query.state) : "");
 const { data, refresh } = await useAsyncData(
   "protocolos-list",
   () =>

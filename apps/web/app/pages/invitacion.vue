@@ -49,7 +49,7 @@ async function submit() {
     <p v-else-if="stage === 'invalid'">{{ $t("invitation.invalid") }}</p>
     <div v-else-if="stage === 'done'">
       <p>{{ $t("invitation.done") }}</p>
-      <NuxtLink to="/login">{{ $t("register.toLogin") }}</NuxtLink>
+      <NuxtLink to="/iniciar-sesion">{{ $t("register.toLogin") }}</NuxtLink>
     </div>
     <form v-else-if="info" @submit.prevent="submit">
       <p>
